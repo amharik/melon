@@ -1416,6 +1416,9 @@ let chatChannels = [
 ];
 
 const chatMessages = new Map();
+let pendingSlackAttachments = [];
+let activeCoworkTaskId = null;
+let coworkTaskStarting = false;
 let customContacts = [];
 
 /* ------------------------------------------------- Quirky Names & Personas */
@@ -1989,6 +1992,7 @@ async function loadSlackMessages(targetType, targetId) {
             tag: m.tag,
             time: m.time,
             text: m.text,
+            attachments: Array.isArray(m.attachments) ? m.attachments : [],
             isUser: Boolean(m.isUser),
           })),
         );
@@ -2026,7 +2030,7 @@ async function loadSlackMessages(targetType, targetId) {
   renderSlackMessages();
 }
 
-async function persistSlackMessage(msg) {
+async function persistSlackMessage(msg, target = currentChatTarget) {
   if (!msg || !msg.text) return;
   try {
     await fetch("/api/messages", {
@@ -2034,13 +2038,14 @@ async function persistSlackMessage(msg) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         id: msg.id,
-        targetType: currentChatTarget.type,
-        targetId: currentChatTarget.id,
+        targetType: target.type,
+        targetId: target.id,
         author: msg.author,
         avatar: msg.avatar,
         tag: msg.tag,
         time: msg.time,
         text: msg.text,
+        attachments: msg.attachments || [],
         isUser: msg.isUser,
         createdAt: Date.now(),
       }),
@@ -3687,29 +3692,146 @@ function renderSlackCanvasArena(activeAgentId = "chatgpt") {
   });
 }
 
-async function sendSlackMessage() {
+function renderSlackAttachmentList() {
+  const container = $("#slack-attachment-list");
+  if (!container) return;
+  container.replaceChildren();
+  container.hidden = pendingSlackAttachments.length === 0;
+  pendingSlackAttachments.forEach((attachment, index) => {
+    const chip = document.createElement("div");
+    chip.className = "slack-attachment-chip";
+    const label = document.createElement("span");
+    label.textContent = `${attachment.name} · ${attachment.size.toLocaleString()} bytes`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Remove ${attachment.name}`);
+    remove.addEventListener("click", () => {
+      pendingSlackAttachments.splice(index, 1);
+      renderSlackAttachmentList();
+    });
+    chip.append(label, remove);
+    container.append(chip);
+  });
+}
+
+async function runCoworkChatTask({ prompt, attachments, agentMsg, targetSnapshot }) {
+  const typingBar = $("#slack-typing-bar");
+  const typingText = $("#slack-typing-text");
+  const cancelButton = $("#btn-cowork-cancel");
+  let taskId = null;
+  try {
+    if (typingBar) typingBar.hidden = false;
+    if (typingText) typingText.textContent = "Melon Coding Team is creating an isolated workspace…";
+    const response = await fetch("/api/cowork", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt, attachments: attachments.map(({ name, content }) => ({ name, content })) }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.task) throw new Error(result.error || `Task could not start (${response.status}).`);
+    taskId = result.task.id;
+    activeCoworkTaskId = taskId;
+    if (cancelButton) cancelButton.hidden = false;
+
+    let task = result.task;
+    const terminal = new Set(["done", "error", "cancelled"]);
+    while (!terminal.has(task.status)) {
+      const phase = task.phaseMessage || `Working in phase: ${task.phase || task.status}.`;
+      agentMsg.text = `**${phase}**${task.output ? `\n\n${task.output}` : ""}`;
+      if (typingText) typingText.textContent = phase;
+      renderSlackMessages();
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      const statusResponse = await fetch(`/api/cowork/${encodeURIComponent(taskId)}`);
+      const statusResult = await statusResponse.json().catch(() => ({}));
+      if (!statusResponse.ok || !statusResult.task) throw new Error(statusResult.error || "Could not read task progress.");
+      task = statusResult.task;
+    }
+
+    if (task.status !== "done") throw new Error(task.error || `Coding task ${task.status}.`);
+    const fileList = task.changedFiles?.length ? task.changedFiles.map((file) => `- \`${file}\``).join("\n") : "- No files changed";
+    const artifacts = (task.artifacts || []).map((artifact) => `- [${artifact.name}](${artifact.url})`).join("\n");
+    agentMsg.text = `**${task.summary || "Coding task completed."}**\n\nWorkspace: \`${task.workspace?.name || taskId}\`\n\n### Changed files\n${fileList}\n\n### Reviewer\n${task.review || "No reviewer report was returned."}\n\n### Outputs\n${artifacts || "No downloadable artifacts."}`;
+  } catch (error) {
+    agentMsg.text = `**Coding task stopped:** ${error.message}`;
+  } finally {
+    coworkTaskStarting = false;
+    agentMsg.streaming = false;
+    if (typingBar) typingBar.hidden = true;
+    if (activeCoworkTaskId === taskId) activeCoworkTaskId = null;
+    if (cancelButton) cancelButton.hidden = true;
+    renderSlackMessages();
+    persistSlackMessage(agentMsg, targetSnapshot);
+  }
+}
+
+async function cancelActiveCoworkTask() {
+  if (!activeCoworkTaskId) return;
+  try {
+    const response = await fetch(`/api/cowork/${encodeURIComponent(activeCoworkTaskId)}/cancel`, { method: "POST" });
+    if (response.ok) toast("Cancellation requested for the coding task.");
+    else toast("The coding task is no longer active.", true);
+  } catch (error) {
+    toast(`Could not cancel coding task: ${error.message}`, true);
+  }
+}
+
+async function sendSlackMessage({ codingTask = false } = {}) {
   const input = $("#slack-input");
   if (!input) return;
   const raw = input.value.trim();
-  if (!raw) return;
+  const attachments = codingTask ? [...pendingSlackAttachments] : [];
+  if (!raw && !attachments.length) return;
+  if (!codingTask && pendingSlackAttachments.length) {
+    toast("Use ⚡ Task to send attached files into an isolated coding workspace.", true);
+    return;
+  }
+  if (codingTask && (activeCoworkTaskId || coworkTaskStarting)) {
+    toast("A coding task is already running. Cancel it or wait for it to finish.", true);
+    return;
+  }
+  const prompt = raw || "Review the attached files and make the requested improvements.";
   input.value = "";
 
-  const targetKey = `${currentChatTarget.type}_${currentChatTarget.id}`;
+  const targetSnapshot = { type: currentChatTarget.type, id: currentChatTarget.id };
+  const targetKey = `${targetSnapshot.type}_${targetSnapshot.id}`;
   if (!chatMessages.has(targetKey)) chatMessages.set(targetKey, []);
   const list = chatMessages.get(targetKey);
-
+  const attachmentMeta = attachments.map(({ name, content }) => ({ name, size: new TextEncoder().encode(content).length }));
+  const visibleText = `${prompt}${attachmentMeta.length ? `\n\n📎 Attached files: ${attachmentMeta.map((file) => file.name).join(", ")}` : ""}`;
   const userMsg = {
     id: `msg_${Date.now()}_u`,
     author: "You",
     avatar: "👤",
     tag: "HUMAN",
     time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    text: raw,
+    text: visibleText,
+    attachments: attachmentMeta,
     isUser: true,
   };
   list.push(userMsg);
   renderSlackMessages();
-  persistSlackMessage(userMsg);
+  persistSlackMessage(userMsg, targetSnapshot);
+
+  if (codingTask) {
+    pendingSlackAttachments = [];
+    renderSlackAttachmentList();
+    const agentMsg = {
+      id: `msg_${Date.now()}_cowork`,
+      author: "Melon Coding Team",
+      avatar: "🍈",
+      tag: "CODING TASK",
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      text: "**Preparing isolated coding workspace…**",
+      isUser: false,
+      streaming: true,
+    };
+    list.push(agentMsg);
+    renderSlackMessages();
+    coworkTaskStarting = true;
+    await runCoworkChatTask({ prompt, attachments, agentMsg, targetSnapshot });
+    return;
+  }
 
   let agentTarget = null;
   let promptText = raw;
@@ -4238,11 +4360,41 @@ function setupSlackComposerButtons() {
   });
 
   $("#btn-composer-task")?.addEventListener("click", () => {
-    const input = $("#slack-input");
-    if (!input) return;
-    input.value = `⚡ [Autonomous Task] ${input.value}`;
-    input.focus();
+    sendSlackMessage({ codingTask: true });
   });
+  $("#btn-composer-attach")?.addEventListener("click", () => {
+    $("#slack-attachment-input")?.click();
+  });
+  $("#slack-attachment-input")?.addEventListener("change", async (event) => {
+    const picker = event.currentTarget;
+    const files = [...(picker.files || [])];
+    picker.value = "";
+    let totalBytes = pendingSlackAttachments.reduce((total, file) => total + file.size, 0);
+    for (const file of files) {
+      if (pendingSlackAttachments.length >= 10) {
+        toast("A coding task can include up to 10 files.", true);
+        break;
+      }
+      if (file.size > 256 * 1024 || totalBytes + file.size > 1024 * 1024) {
+        toast(`${file.name} exceeds the coding-task attachment size limit.`, true);
+        continue;
+      }
+      if (pendingSlackAttachments.some((item) => item.name.toLowerCase() === file.name.toLowerCase())) {
+        toast(`A file named ${file.name} is already attached.`, true);
+        continue;
+      }
+      try {
+        const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+        if (content.includes("\u0000")) throw new Error("binary files are not supported");
+        pendingSlackAttachments.push({ name: file.name, content, size: file.size });
+        totalBytes += file.size;
+      } catch (error) {
+        toast(`Could not attach ${file.name}: ${error.message}`, true);
+      }
+    }
+    renderSlackAttachmentList();
+  });
+  $("#btn-cowork-cancel")?.addEventListener("click", cancelActiveCoworkTask);
 
   $("#btn-quick-switcher")?.addEventListener("click", () => {
     const target = prompt(
@@ -4266,6 +4418,26 @@ function setupSlackComposerButtons() {
 
 function setupSlackChat() {
   $("#btn-slack-send")?.addEventListener("click", sendSlackMessage);
+  $("#slack-messages-feed")?.addEventListener("click", async (event) => {
+    const link = event.target.closest("a.slack-chat-link");
+    const href = link?.getAttribute("href") || "";
+    if (!href.startsWith("/api/cowork/") || !/\/artifacts\/(?:patch\.diff|review\.md|summary\.json)$/.test(href)) return;
+    event.preventDefault();
+    try {
+      const response = await fetch(href);
+      if (!response.ok) throw new Error(`Download failed (${response.status}).`);
+      const artifactUrl = URL.createObjectURL(await response.blob());
+      const download = document.createElement("a");
+      download.href = artifactUrl;
+      download.download = decodeURIComponent(href.split("/").at(-1));
+      document.body.append(download);
+      download.click();
+      download.remove();
+      setTimeout(() => URL.revokeObjectURL(artifactUrl), 1000);
+    } catch (error) {
+      toast(`Could not download coding artifact: ${error.message}`, true);
+    }
+  });
   $("#slack-input")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       const popover = $("#slack-mention-popover");

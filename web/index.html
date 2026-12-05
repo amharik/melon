@@ -366,14 +366,17 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
             </div>
 
             <div id="slack-mention-popover" class="slack-mention-popover" hidden></div>
+            <div id="slack-attachment-list" class="slack-attachment-list" hidden></div>
             <textarea id="slack-input" placeholder="Message #general-war-room (type @ to mention an agent)..." rows="2"></textarea>
             
             <div class="slack-composer-toolbar">
               <div class="slack-toolbar-left">
                 <button type="button" class="tiny ghost btn-slack-mention" id="btn-composer-mention" title="Mention an agent (@)">@</button>
+                <button type="button" class="tiny ghost" id="btn-composer-attach" title="Attach text files to a coding task">＋ File</button>
                 <button type="button" class="tiny ghost" id="btn-composer-code" title="Insert Code Block">`code`</button>
                 <button type="button" class="tiny ghost" id="btn-composer-fmt-toggle" title="Toggle Formatting Bar"><b>T</b></button>
-                <button type="button" class="tiny ghost" id="btn-composer-task" title="Dispatch as Autonomous Background Task">⚡ Task</button>
+                <button type="button" class="tiny ghost" id="btn-composer-task" title="Start an isolated coding task with an implementer and reviewer">⚡ Task</button>
+                <button type="button" class="tiny ghost" id="btn-cowork-cancel" title="Cancel the active coding task" hidden>Cancel task</button>
               </div>
               <div class="slack-toolbar-right">
                 <span class="slack-shortcut-hint">Enter to send, Shift+Enter for newline</span>
@@ -1053,6 +1056,13 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
 
     <div class="toast" id="toast" hidden></div>
     <input type="file" id="file-import" accept="application/json,.json" hidden />
+    <input
+      type="file"
+      id="slack-attachment-input"
+      accept="text/*,.json,.js,.ts,.tsx,.jsx,.py,.rs,.go,.java,.swift,.c,.h,.cpp,.sh,.yaml,.yml,.toml,.xml,.csv,.md"
+      multiple
+      hidden
+    />
     <script src="vendor/mermaid.min.js"></script>
     <script type="module" src="app.js"></script>
   </body>

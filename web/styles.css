@@ -4821,3 +4821,41 @@ pre:hover .btn-copy-code-block {
   min-height: 5rem;
   font-family: var(--font-mono);
 }
+
+.slack-attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+
+.slack-attachment-list[hidden] {
+  display: none;
+}
+
+.slack-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  font-size: 11px;
+}
+
+.slack-attachment-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slack-attachment-chip button {
+  border: 0;
+  padding: 0 2px;
+  color: var(--text-subtle);
+  background: transparent;
+  cursor: pointer;
+}

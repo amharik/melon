@@ -356,3 +356,26 @@ test("Slack and Open WebUI message options menu, re-extraction, and forward rend
   assert.match(app, /renderMarkdownHtml/);
   assert.match(markdown, /ai-thought-box/);
 });
+
+test("SQLite chat history persists attachment metadata without storing attachment contents", async (t) => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "melon-msg-attachments-"));
+  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
+  const store = createMessageStore({ dbPath: path.join(tmpDir, "messages.db") });
+  const message = store.appendMessage({
+    id: "with-attachment",
+    targetType: "channel",
+    targetId: "code-review",
+    text: "Please review these files.",
+    attachments: [{ name: "src/example.js", size: 128, content: "must not be persisted" }],
+    isUser: true,
+  });
+  assert.deepEqual(message.attachments, [{ name: "src/example.js", size: 128 }]);
+  const [loaded] = store.getMessages("channel", "code-review");
+  assert.deepEqual(loaded.attachments, [{ name: "src/example.js", size: 128 }]);
+  store.close();
+
+  const persisted = new DatabaseSync(path.join(tmpDir, "messages.db"));
+  const row = persisted.prepare("SELECT attachment_json FROM messages WHERE id = ?").get("with-attachment");
+  assert.equal(row.attachment_json, JSON.stringify([{ name: "src/example.js", size: 128 }]));
+  persisted.close();
+});

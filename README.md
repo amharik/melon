@@ -347,6 +347,27 @@ The adapter accepts common stream shapes (`text`, `delta`, `assistant` content,
 defaults to `stream-json` and also supports `prompt`. Tests use
 `scripts/fake-agy.mjs`, so CI does not need a real CLI.
 
+### Coding co-work tasks
+
+In Team Chat, attach text or source files with **＋ File**, enter a task, and choose
+**⚡ Task**. The hub creates a fresh Git worktree, places the inputs under the
+ignored `.melon/cowork-inputs/` directory, runs the configured `AGY_CMD` as an
+implementer, then runs a separate reviewer pass prompted to check the resulting
+diff without editing. Progress is available through typed `cowork.progress` and
+`cowork.output` SSE events; the task returns a patch, changed-file summary, and reviewer report as
+downloadable chat artifacts. Tasks can be cancelled with the composer button or
+`POST /api/cowork/<taskId>/cancel`.
+
+Input is limited to 10 UTF-8 text files (256 KiB each, 1 MiB total) and an 8,000
+character task prompt. Worktrees and artifacts are local under `.melon/`; this is
+process-level isolation, not a container. The reviewer instruction is not an
+OS-enforced read-only sandbox; both passes run with the local CLI's permissions.
+The implementer and reviewer use the same configured CLI runner, with different
+prompts. Configure `AGY_CMD` and
+`AGY_ARGS` for a coding-capable agent before using the task action. The CLI's
+`melon ask` command still targets bridged browser tabs; it does not route chat
+through the Tauri UI.
+
 ### Guarded tool execution
 
 A web agent can propose a command with a fenced block:

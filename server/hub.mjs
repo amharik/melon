@@ -31,6 +31,7 @@ import { createSandbox } from "./sandbox.mjs";
 import { createTracer } from "./trace.mjs";
 import { readBlackboard, getChannelBlackboard, updateChannelBlackboard } from "./blackboard.mjs";
 import { createMessageStore } from "./messages.mjs";
+import { createCoworkHarness } from "./cowork.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -92,6 +93,12 @@ const messageStore = createMessageStore({ dbPath: MESSAGES_DB });
 const agy = createAgyRunner({ cmd: AGY_CMD, args: AGY_ARGS, inputFormat: AGY_INPUT_FORMAT });
 const acp = createAcpClient({ command: ACP_CMD, args: ACP_ARGS });
 const worktrees = createWorktreeManager({ root: WORKTREE_ROOT, repo: ROOT });
+const cowork = createCoworkHarness({
+  worktrees,
+  runner: agy,
+  artifactRoot: path.join(ROOT, ".melon", "artifacts", "cowork"),
+  emit: (event) => broadcast(event),
+});
 const execFile = promisify(execFileCb);
 worktrees.ensureRoot().catch((err) => console.warn(`[hub] worktree root: ${err.message}`));
 
@@ -1364,6 +1371,7 @@ async function handleApi(req, res, url) {
     url.pathname === "/api/agents/persistent" ||
     url.pathname === "/api/agents/match-tab" ||
     url.pathname === "/api/worktrees" ||
+    url.pathname === "/api/cowork" ||
     url.pathname === "/api/tool-requests" ||
     url.pathname === "/api/artifacts/export" ||
     url.pathname === "/api/telemetry" ||
@@ -1587,6 +1595,50 @@ async function handleApi(req, res, url) {
     }
     const matched = messageStore.matchTabToPersistentAgent(body);
     return json(res, 200, { ok: true, matched });
+  }
+
+  if (pathname === "/api/cowork" && req.method === "POST") {
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+    try {
+      const task = await cowork.start({ prompt: body.prompt, attachments: body.attachments });
+      return json(res, 202, { ok: true, task });
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  const coworkArtifactMatch = pathname.match(/^\/api\/cowork\/([^/]+)\/artifacts\/([^/]+)$/);
+  if (coworkArtifactMatch && req.method === "GET") {
+    const taskId = decodeURIComponent(coworkArtifactMatch[1]);
+    const name = decodeURIComponent(coworkArtifactMatch[2]);
+    const artifact = await cowork.readArtifact(taskId, name);
+    if (!artifact) return json(res, 404, { ok: false, error: "artifact not found" });
+    res.writeHead(200, {
+      "content-type": name === "summary.json" ? "application/json; charset=utf-8" : "text/plain; charset=utf-8",
+      "content-disposition": `attachment; filename=\"${name}\"`,
+      "content-length": artifact.size,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+    res.end(artifact.content);
+    return;
+  }
+
+  const coworkCancelMatch = pathname.match(/^\/api\/cowork\/([^/]+)\/cancel$/);
+  if (coworkCancelMatch && req.method === "POST") {
+    const ok = cowork.cancel(decodeURIComponent(coworkCancelMatch[1]));
+    return json(res, ok ? 200 : 404, { ok });
+  }
+
+  const coworkTaskMatch = pathname.match(/^\/api\/cowork\/([^/]+)$/);
+  if (coworkTaskMatch && req.method === "GET") {
+    const task = await cowork.get(decodeURIComponent(coworkTaskMatch[1]));
+    return task ? json(res, 200, { ok: true, task }) : json(res, 404, { ok: false, error: "task not found" });
   }
 
   if (pathname === "/api/worktrees" && req.method === "GET") {

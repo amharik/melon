@@ -188,6 +188,9 @@ const MIGRATIONS = [
       WHERE embedding_blob IS NULL;
     `);
   },
+  (db) => {
+    addColumnIfMissing(db, "messages", "attachment_json", "TEXT");
+  },
 ];
 
 function normalizeClient(client) {
@@ -405,6 +408,11 @@ export function createMessageStore({
       msg.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     );
     const text = String(msg.text || "");
+    const attachments = (Array.isArray(msg.attachments) ? msg.attachments : [])
+      .slice(0, 10)
+      .map((item) => ({ name: String(item?.name || "").slice(0, 180), size: Math.max(0, Number(item?.size) || 0) }))
+      .filter((item) => item.name);
+    const attachmentJson = attachments.length ? JSON.stringify(attachments) : null;
     const isUser = msg.isUser ? 1 : 0;
     const createdAt = Number.isFinite(Number(msg.createdAt)) ? Number(msg.createdAt) : Date.now();
     const hash = contentHash(text);
@@ -431,10 +439,10 @@ export function createMessageStore({
     store
       .prepare(
         `INSERT INTO messages (
-           id, target_type, target_id, author, avatar, tag, time, text, is_user,
+           id, target_type, target_id, author, avatar, tag, time, text, attachment_json, is_user,
            created_at, embedding, embedding_blob, embedding_model, embedding_dim,
            embedding_status, embedding_attempts, embedding_error, content_hash
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)
          ON CONFLICT(id) DO UPDATE SET
            target_type = excluded.target_type,
            target_id = excluded.target_id,
@@ -443,6 +451,7 @@ export function createMessageStore({
            tag = excluded.tag,
            time = excluded.time,
            text = excluded.text,
+           attachment_json = excluded.attachment_json,
            is_user = excluded.is_user,
            created_at = excluded.created_at,
            embedding = excluded.embedding,
@@ -463,6 +472,7 @@ export function createMessageStore({
         tag,
         time,
         text,
+        attachmentJson,
         isUser,
         createdAt,
         null,
@@ -484,6 +494,7 @@ export function createMessageStore({
       tag,
       time,
       text,
+      attachments,
       isUser: Boolean(isUser),
       createdAt,
     };
@@ -495,7 +506,7 @@ export function createMessageStore({
     const params = [String(targetType), String(targetId)];
     let sql = `
       SELECT id, target_type as targetType, target_id as targetId, author, avatar,
-             tag, time, text, is_user, created_at as createdAt
+             tag, time, text, attachment_json, is_user, created_at as createdAt
       FROM messages
       WHERE target_type = ? AND target_id = ?`;
     const beforeValue = Number(before);
@@ -508,10 +519,15 @@ export function createMessageStore({
 
     const rows = store.prepare(sql).all(...params);
     rows.reverse();
-    return rows.map((row) => ({
-      ...row,
-      isUser: Boolean(row.is_user),
-    }));
+    return rows.map((row) => {
+      let attachments = [];
+      try {
+        const parsed = JSON.parse(row.attachment_json || "[]");
+        if (Array.isArray(parsed)) attachments = parsed;
+      } catch {}
+      const { attachment_json, ...message } = row;
+      return { ...message, attachments, isUser: Boolean(row.is_user) };
+    });
   }
 
   function eraseMessages(targetType, targetId, { count = null } = {}) {
