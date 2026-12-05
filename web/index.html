@@ -70,9 +70,6 @@
         <span class="chip" id="chip-tabs">tabs: 0</span>
         <span class="chip" id="chip-wf">wf: v1</span>
         <span class="chip" id="chip-run">run: idle</span>
-        <button id="btn-theme" class="theme-toggle" title="Toggle Light / Dark mode" aria-label="Toggle Theme">
-          🌙
-        </button>
       </div>
     </header>
 
@@ -218,20 +215,20 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
               <span>CHANNELS</span>
               <button type="button" class="tiny ghost" id="btn-add-channel" title="Add Room / Channel">＋</button>
             </div>
-            <ul class="slack-nav-list" id="slack-channel-list">
-              <li class="slack-nav-item active" data-type="channel" data-id="general-war-room">
+            <ul class="slack-nav-list" id="slack-channel-list" aria-label="Channels">
+              <li class="slack-nav-item active" role="button" tabindex="0" aria-pressed="true" data-type="channel" data-id="general-war-room">
                 <span class="channel-hash">#</span> general-war-room
               </li>
-              <li class="slack-nav-item" data-type="channel" data-id="code-review">
+              <li class="slack-nav-item" role="button" tabindex="0" aria-pressed="false" data-type="channel" data-id="code-review">
                 <span class="channel-hash">#</span> code-review
               </li>
-              <li class="slack-nav-item" data-type="channel" data-id="architecture">
+              <li class="slack-nav-item" role="button" tabindex="0" aria-pressed="false" data-type="channel" data-id="architecture">
                 <span class="channel-hash">#</span> architecture
               </li>
-              <li class="slack-nav-item" data-type="channel" data-id="qa-testing">
+              <li class="slack-nav-item" role="button" tabindex="0" aria-pressed="false" data-type="channel" data-id="qa-testing">
                 <span class="channel-hash">#</span> qa-testing
               </li>
-              <li class="slack-nav-item" data-type="channel" data-id="random">
+              <li class="slack-nav-item" role="button" tabindex="0" aria-pressed="false" data-type="channel" data-id="random">
                 <span class="channel-hash">#</span> random
               </li>
             </ul>
@@ -260,27 +257,30 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
             <div class="slack-section-head">
               <span>PROTOCOLS &amp; TOOLS</span>
             </div>
-            <ul class="slack-nav-list" id="slack-integrations-list">
-              <li class="slack-nav-item" id="nav-item-protocols" data-type="protocols">
-                <span style="font-size:14px; margin-right:4px;">🔌</span> MCP &amp; ACP setup
+            <ul class="slack-nav-list" id="slack-integrations-list" aria-label="Workspace tools">
+              <li class="slack-nav-item" id="nav-item-protocols" role="button" tabindex="0" data-type="protocols">
+                <span style="font-size:14px; margin-right:4px;" aria-hidden="true">🔌</span> MCP &amp; ACP setup
               </li>
-              <li class="slack-nav-item" id="nav-item-tools" data-type="tools">
-                <span style="font-size:14px; margin-right:4px;">🛠️</span> Tool approvals
+              <li class="slack-nav-item" id="nav-item-tools" role="button" tabindex="0" data-type="tools">
+                <span style="font-size:14px; margin-right:4px;" aria-hidden="true">🛠️</span> Tool approvals
                 <span class="count" id="tool-approval-nav-count">0</span>
               </li>
-              <li class="slack-nav-item" id="nav-item-experiments" data-type="experiments">
-                <span style="font-size:14px; margin-right:4px;">🧪</span> Experiments &amp; Labs
+              <li class="slack-nav-item" id="nav-item-experiments" role="button" tabindex="0" aria-pressed="false" data-type="experiments">
+                <span style="font-size:14px; margin-right:4px;" aria-hidden="true">🧪</span> Experiments &amp; Labs
               </li>
             </ul>
           </div>
 
           <div class="slack-sidebar-footer">
-            <div class="slack-my-profile">
-              <div class="slack-my-avatar">👤</div>
-              <div class="slack-my-info">
-                <strong>You (Workspace Admin)</strong>
-                <small id="slack-active-agent-count">0 agents connected</small>
+            <div class="sidebar-footer-row">
+              <div class="slack-my-profile">
+                <div class="slack-my-avatar" aria-hidden="true">👤</div>
+                <div class="slack-my-info">
+                  <strong>You (Workspace Admin)</strong>
+                  <small id="slack-active-agent-count">0 agents connected</small>
+                </div>
               </div>
+              <button type="button" id="btn-theme" class="theme-toggle" title="Switch to light mode" aria-label="Switch to light mode">🌙</button>
             </div>
           </div>
         </aside>
@@ -395,25 +395,15 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
               <p>Specialized research harnesses, spatial simulations, node graphs, and multi-model tournaments.</p>
             </div>
             <div class="experiments-tabs-nav" id="experiments-tabs-nav">
-              <button type="button" class="exp-tab-btn active" data-exp-tab="office">🏢 Spatial Office</button>
-              <button type="button" class="exp-tab-btn" data-exp-tab="canvas">🕸️ Node Canvas</button>
-              <button type="button" class="exp-tab-btn" data-exp-tab="tournament">🏆 Tournaments</button>
-              <button type="button" class="exp-tab-btn" data-exp-tab="tasks">⚡ Tasks &amp; Recovery</button>
-              <button type="button" class="exp-tab-btn" data-exp-tab="guide">📖 Onboarding Guide</button>
+              <button type="button" class="exp-tab-btn active" data-exp-tab="office" aria-pressed="true">🏢 Spatial Office</button>
+              <button type="button" class="exp-tab-btn" data-exp-tab="canvas" aria-pressed="false">🕸️ Node Canvas</button>
+              <button type="button" class="exp-tab-btn" data-exp-tab="tournament" aria-pressed="false">🏆 Tournaments</button>
+              <button type="button" class="exp-tab-btn" data-exp-tab="tasks" aria-pressed="false">⚡ Tasks &amp; Recovery</button>
+              <button type="button" class="exp-tab-btn" data-exp-tab="guide" aria-pressed="false">📖 Onboarding Guide</button>
             </div>
           </header>
           <div class="experiments-content-area" id="experiments-content-area">
             <div class="exp-panel active" id="exp-panel-office">
-              <div class="exp-panel-header">
-                <div>
-                  <h4>Spatial Agent Office Floor</h4>
-                  <p>Autonomous AI desks, strategy war-table consensus, and gamified spatial collaboration floor.</p>
-                </div>
-                <div class="exp-panel-actions">
-                  <button type="button" class="tiny primary" id="btn-exp-office-hire">Hire Agent</button>
-                  <button type="button" class="tiny ghost" id="btn-exp-office-sync">War-Room Sync</button>
-                </div>
-              </div>
               <div class="exp-office-container" id="exp-office-mount"></div>
             </div>
             <div class="exp-panel" id="exp-panel-canvas" hidden>
@@ -453,10 +443,10 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
         </section>
 
         <!-- Slack Right Profile & Details Drawer (Collapsible) -->
-        <aside class="slack-profile-pane" id="slack-profile-pane">
+        <aside class="slack-profile-pane" id="slack-profile-pane" hidden>
           <div class="slack-profile-head">
             <h4>Profile &amp; Details</h4>
-            <button type="button" class="tiny ghost" id="btn-close-profile-pane">✕</button>
+            <button type="button" class="tiny ghost" id="btn-close-profile-pane" aria-label="Close profile details" title="Close profile details">✕</button>
           </div>
           <div class="slack-profile-body" id="slack-profile-body">
             <!-- Populated with active agent profile -->
@@ -768,6 +758,7 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
           <div class="form-group" id="group-contact-tab" hidden>
             <label for="contact-tab-select">Connected Browser Tab</label>
             <select id="contact-tab-select"></select>
+            <small class="form-hint" id="contact-tab-empty" hidden>No supported browser tabs are connected. Connect the extension or choose another agent type.</small>
           </div>
           <div class="form-group" id="group-contact-role">
             <label for="contact-role-desc">Role / Channel Assignment</label>

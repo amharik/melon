@@ -54,6 +54,15 @@
   --accent-2: var(--accent-emerald);
   --blue: var(--accent-blue);
   --danger: var(--accent-rose);
+  --canvas-bg: var(--bg-base);
+  --bg-surface: var(--glass-bg);
+  --bg-inset: var(--glass-bg-input);
+  --bg-elevated: var(--glass-bg-card);
+  --bg-hover: var(--glass-bg-hover);
+  --border: var(--glass-border);
+  --text-primary: var(--text-main);
+  --text-secondary: var(--text-muted);
+  --text-subtle: var(--text-faint);
   --mono: var(--font-mono);
   --sans: var(--font-sans);
   --radius: 12px;
@@ -116,6 +125,15 @@ html.light {
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
 }
 
 html,
@@ -1322,6 +1340,13 @@ details.drawer .drawer-content {
   padding: 10px 14px;
   border-top: 1px solid var(--border);
   background: var(--bg-surface);
+}
+
+.sidebar-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .slack-my-profile {
@@ -4777,4 +4802,22 @@ pre:hover .btn-copy-code-block {
 #chat-more-dropdown button:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--accent-emerald, #34d399);
+}
+
+.approval-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.approval-edit-form label {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.approval-edit-form textarea {
+  min-height: 5rem;
+  font-family: var(--font-mono);
 }

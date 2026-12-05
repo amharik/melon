@@ -285,6 +285,33 @@ test("DOM and App expose Slack Erase-Back, Persistent URLs, and Experiments View
   assert.match(app, /profile-urls-section/);
 });
 
+test("workspace controls remain accessible and non-blocking", async () => {
+  const html = await fs.readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const app = await fs.readFile(path.join(ROOT, "web/app.js"), "utf8");
+  const css = await fs.readFile(path.join(ROOT, "web/styles.css"), "utf8");
+  const topbarStart = html.indexOf('<header class="topbar"');
+  const topbarEnd = html.indexOf("</header>", topbarStart);
+  const legacyTopbar = html.slice(topbarStart, topbarEnd + "</header>".length);
+  const sidebarFooter = html.slice(
+    html.indexOf('<div class="slack-sidebar-footer">'),
+    html.indexOf("<!-- Slack Main Chat Area -->"),
+  );
+
+  assert.doesNotMatch(legacyTopbar, /btn-theme/);
+  assert.match(sidebarFooter, /id="btn-theme"/);
+  assert.match(html, /id="slack-profile-pane" hidden/);
+  assert.equal((html.match(/Spatial Agent Office Floor/g) || []).length, 1);
+  assert.ok(html.includes('id="slack-channel-list" aria-label="Channels">'));
+  assert.ok(html.includes('role="button" tabindex="0"'));
+  assert.ok(css.includes("[hidden]"));
+  assert.ok(css.includes("display: none !important;"));
+  assert.ok(css.includes("--bg-surface: var(--glass-bg);"));
+  assert.ok(css.includes(":focus-visible"));
+  assert.ok(!app.includes("checkUnconfirmedAgentPersonas"));
+  assert.ok(!app.includes('prompt("Approved command"'));
+  assert.match(app, /approval-edit-form/);
+});
+
 test("Slack and Open WebUI message options menu, re-extraction, and forward rendering", async () => {
   const html = await fs.readFile(path.join(ROOT, "web/index.html"), "utf8");
   const app = await fs.readFile(path.join(ROOT, "web/app.js"), "utf8");

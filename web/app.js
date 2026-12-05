@@ -990,7 +990,13 @@ function applyTheme(theme) {
   const isLight = theme === "light";
   document.documentElement.classList.toggle("light", isLight);
   const btn = $("#btn-theme");
-  if (btn) btn.textContent = isLight ? "☀️" : "🌙";
+  if (btn) {
+    const nextTheme = isLight ? "dark" : "light";
+    btn.textContent = isLight ? "☀️" : "🌙";
+    btn.setAttribute("aria-label", `Switch to ${nextTheme} mode`);
+    btn.title = `Switch to ${nextTheme} mode`;
+    btn.setAttribute("aria-pressed", String(isLight));
+  }
   localStorage.setItem(THEME_KEY, theme);
 }
 
@@ -1794,7 +1800,6 @@ function renderSlackChat() {
   renderSlackNav();
   renderSlackHeader();
   renderSlackMessages();
-  checkUnconfirmedAgentPersonas();
 }
 
 function renderSlackNav() {
@@ -1812,7 +1817,11 @@ function renderSlackNav() {
 
   for (const contact of contacts) {
     const li = document.createElement("li");
-    li.className = `slack-nav-item ${currentChatTarget.type === "dm" && currentChatTarget.id === contact.id ? "active" : ""}`;
+    const active = currentChatTarget.type === "dm" && currentChatTarget.id === contact.id;
+    li.className = `slack-nav-item ${active ? "active" : ""}`;
+    li.setAttribute("role", "button");
+    li.tabIndex = 0;
+    li.setAttribute("aria-pressed", String(active));
     li.dataset.type = "dm";
     li.dataset.id = contact.id;
 
@@ -1843,41 +1852,17 @@ function renderSlackNav() {
   }
 
   document.querySelectorAll("#slack-channel-list .slack-nav-item").forEach((item) => {
-    item.classList.toggle(
-      "active",
-      currentChatTarget.type === "channel" && currentChatTarget.id === item.dataset.id,
-    );
+    const active = currentChatTarget.type === "channel" && currentChatTarget.id === item.dataset.id;
+    item.classList.toggle("active", active);
+    item.setAttribute("aria-pressed", String(active));
   });
 
   const expItem = $("#nav-item-experiments");
   if (expItem) {
-    expItem.classList.toggle("active", currentChatTarget.type === "experiments");
+    const active = currentChatTarget.type === "experiments";
+    expItem.classList.toggle("active", active);
+    expItem.setAttribute("aria-pressed", String(active));
   }
-}
-
-function checkUnconfirmedAgentPersonas() {
-  const contacts = getSlackContacts();
-  const unconfirmed = contacts.find((c) => c.confirmed === false);
-  if (!unconfirmed) return;
-
-  const modal = $("#modal-agent-persona");
-  if (!modal || !modal.hidden) return;
-
-  const avatarEl = $("#persona-preview-avatar");
-  const subEl = $("#persona-modal-sub");
-  const idInput = $("#persona-agent-id");
-  const handleInput = $("#persona-agent-handle");
-  const roleInput = $("#persona-agent-role");
-  const bioInput = $("#persona-agent-bio");
-
-  if (avatarEl) avatarEl.textContent = unconfirmed.avatar;
-  if (subEl) subEl.textContent = `Configure role and persona for @${unconfirmed.handle} (${unconfirmed.tag})`;
-  if (idInput) idInput.value = unconfirmed.id;
-  if (handleInput) handleInput.value = `@${unconfirmed.handle}`;
-  if (roleInput) roleInput.value = unconfirmed.role;
-  if (bioInput) bioInput.value = unconfirmed.persona;
-
-  modal.hidden = false;
 }
 
 function renderSlackHeader() {
@@ -2742,8 +2727,10 @@ function updateStreamingMessageDOM(msgId, text) {
 }
 
 function selectSlackTarget(type, id) {
+  const sheetView = $("#sheet-view");
   const main = $(".slack-main");
   const exp = $("#experiments-view");
+  if (sheetView) sheetView.hidden = false;
   if (main) main.hidden = false;
   if (exp) exp.hidden = true;
 
@@ -2812,19 +2799,23 @@ if (typeof window !== "undefined") {
 
 function selectExperimentsView(subTab = "office") {
   currentChatTarget.type = "experiments";
+  const sheetView = $("#sheet-view");
   const main = $(".slack-main");
   const exp = $("#experiments-view");
   const pane = $("#slack-profile-pane");
   if (main) main.hidden = true;
   if (exp) exp.hidden = false;
   if (pane) pane.hidden = true;
+  if (sheetView) sheetView.hidden = false;
   switchExperimentTab(subTab);
   renderSlackNav();
 }
 
 function switchExperimentTab(tabName) {
   document.querySelectorAll(".exp-tab-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.expTab === tabName);
+    const active = btn.dataset.expTab === tabName;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll(".exp-panel").forEach((panel) => {
     panel.hidden = panel.id !== `exp-panel-${tabName}`;
@@ -2870,7 +2861,10 @@ function renderSlackProfilePane(agent) {
   if (!agent) {
     agent = currentChatTarget.contact || getSlackContacts()[0];
   }
-  if (!agent) return;
+  if (!agent) {
+    body.innerHTML = '<p class="empty">Connect an agent to view profile details.</p>';
+    return;
+  }
 
   body.innerHTML = `
     <div class="profile-avatar-large">${agent.avatar}</div>
@@ -2959,7 +2953,7 @@ function renderSlackProfilePane(agent) {
     </div>
     <div style="margin-top:14px; display:flex; flex-direction:column; gap:8px;">
       <button type="button" class="primary tiny btn-profile-dm">💬 Direct Message</button>
-      <button type="button" class="ghost tiny btn-profile-edit-persona">✏️ Edit Persona</button>
+      <button type="button" class="ghost tiny btn-profile-edit-persona">${agent.confirmed === false ? "Review persona" : "Edit persona"}</button>
       <button type="button" class="ghost tiny btn-profile-a2ui">⛶ Open A2UI Sheet</button>
     </div>
   `;
@@ -4199,7 +4193,6 @@ function setupAgentPersonaModal() {
       if (currentChatTarget.id === id) renderSlackProfilePane(meta);
     }
     close();
-    setTimeout(() => checkUnconfirmedAgentPersonas(), 300);
   });
 }
 
@@ -4497,6 +4490,13 @@ function setupSlackChat() {
     renderSlackMessages();
   });
 
+  document.addEventListener("keydown", (event) => {
+    const item = event.target.closest?.('.slack-nav-item[role="button"]');
+    if (!item || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    item.click();
+  });
+
   // Channel navigation clicks
   document.querySelectorAll("#slack-channel-list .slack-nav-item").forEach((item) => {
     item.addEventListener("click", () => {
@@ -4519,6 +4519,9 @@ function setupSlackChat() {
     if (ul) {
       const li = document.createElement("li");
       li.className = "slack-nav-item";
+      li.setAttribute("role", "button");
+      li.tabIndex = 0;
+      li.setAttribute("aria-pressed", "false");
       li.dataset.type = "channel";
       li.dataset.id = cleanId;
       li.innerHTML = `<span class="channel-hash">#</span> ${esc(cleanId)}`;
@@ -4614,13 +4617,6 @@ function setupExperimentsNavigation() {
   $("#btn-exp-open-guide")?.addEventListener("click", () => {
     openOnboarding();
   });
-  $("#btn-exp-office-hire")?.addEventListener("click", () => {
-    const m = $("#modal-hire");
-    if (m) m.hidden = false;
-  });
-  $("#btn-exp-office-sync")?.addEventListener("click", () => {
-    syncWarRoomDecision();
-  });
 }
 
 function setupAddContactModal() {
@@ -4634,24 +4630,37 @@ function setupAddContactModal() {
   const modelSelect = $("#contact-model-service");
   const tabGroup = $("#group-contact-tab");
   const tabSelect = $("#contact-tab-select");
+  const tabEmpty = $("#contact-tab-empty");
 
   const syncVisibility = () => {
     const val = typeSelect?.value || "web";
     if (modelGroup) modelGroup.hidden = val !== "web";
     if (tabGroup) tabGroup.hidden = val !== "tab";
+    if (tabEmpty) tabEmpty.hidden = val !== "tab" || !tabSelect?.disabled;
   };
 
   btnOpen?.addEventListener("click", () => {
     syncVisibility();
     if (tabSelect) {
-      tabSelect.innerHTML = "";
-      for (const tab of extTabs.values()) {
-        const opt = document.createElement("option");
-        opt.value = tab.id;
-        opt.textContent = `${tab.title.slice(0, 36)} (${tab.adapter || "auto"})`;
-        tabSelect.appendChild(opt);
+      tabSelect.replaceChildren();
+      const availableTabs = [...extTabs.values()].filter((tab) => tab.supported !== false);
+      tabSelect.disabled = availableTabs.length === 0;
+      if (!availableTabs.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No supported browser tabs connected";
+        option.selected = true;
+        tabSelect.appendChild(option);
+      } else {
+        for (const tab of availableTabs) {
+          const option = document.createElement("option");
+          option.value = tab.id;
+          option.textContent = `${String(tab.title || "Browser tab").slice(0, 36)} (${tab.adapter || "auto"})`;
+          tabSelect.appendChild(option);
+        }
       }
     }
+    syncVisibility();
     if (modal) modal.hidden = false;
   });
 
@@ -4677,6 +4686,10 @@ function setupAddContactModal() {
     const roleDesc = $("#contact-role-desc")?.value.trim();
 
     if (!name) return;
+    if (type === "tab" && (!tabId || tabSelect?.disabled)) {
+      toast("No supported browser tabs are connected. Connect the extension or choose another agent type.", true);
+      return;
+    }
     const cleanHandle = name.toLowerCase().replace(/[^a-z0-9_-]/g, "");
 
     let newContact = null;
@@ -7058,17 +7071,57 @@ function renderToolRequests() {
         <code>${esc(request.command)}</code>
         <p>${esc(request.cwd)}${request.reason ? ` · ${esc(request.reason)}` : ""}</p>
         <div class="row">
-          <button class="primary" data-act="approve">Approve</button>
-          <button data-act="modify">Modify</button>
-          <button class="danger" data-act="deny">Deny</button>
+          <button type="button" class="primary" data-act="approve">Approve</button>
+          <button type="button" data-act="modify" aria-expanded="false">Modify</button>
+          <button type="button" class="danger" data-act="deny">Deny</button>
         </div>
       `;
       item
         .querySelector('[data-act="approve"]')
         .addEventListener("click", () => decideTool(request.id, "approve"));
-      item.querySelector('[data-act="modify"]').addEventListener("click", () => {
-        const next = prompt("Approved command", request.command);
-        if (next && next.trim() && next !== request.command) decideTool(request.id, "approve", next.trim());
+      item.querySelector('[data-act="modify"]').addEventListener("click", (event) => {
+        const modifyButton = event.currentTarget;
+        const existingEditor = item.querySelector(".approval-edit-form");
+        if (existingEditor) {
+          existingEditor.remove();
+          modifyButton.setAttribute("aria-expanded", "false");
+          return;
+        }
+
+        const editor = document.createElement("form");
+        editor.className = "approval-edit-form";
+        const commandInput = document.createElement("textarea");
+        commandInput.id = `approval-command-${String(request.id).replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+        commandInput.value = request.command;
+        commandInput.required = true;
+        commandInput.rows = 3;
+        const label = document.createElement("label");
+        label.htmlFor = commandInput.id;
+        label.textContent = "Command to approve";
+        const actions = document.createElement("div");
+        actions.className = "row";
+        const approveEdited = document.createElement("button");
+        approveEdited.type = "submit";
+        approveEdited.className = "primary";
+        approveEdited.textContent = "Approve modified command";
+        const cancelEdit = document.createElement("button");
+        cancelEdit.type = "button";
+        cancelEdit.textContent = "Cancel";
+        actions.append(approveEdited, cancelEdit);
+        editor.append(label, commandInput, actions);
+        editor.addEventListener("submit", (submitEvent) => {
+          submitEvent.preventDefault();
+          const command = commandInput.value.trim();
+          if (command) decideTool(request.id, "approve", command);
+        });
+        cancelEdit.addEventListener("click", () => {
+          editor.remove();
+          modifyButton.setAttribute("aria-expanded", "false");
+          modifyButton.focus();
+        });
+        item.insertBefore(editor, item.querySelector(".row"));
+        modifyButton.setAttribute("aria-expanded", "true");
+        commandInput.focus();
       });
       item.querySelector('[data-act="deny"]').addEventListener("click", () => decideTool(request.id, "deny"));
       return item;
@@ -7330,10 +7383,7 @@ function updateExtTabs(tabs) {
   for (const tab of tabs) extTabs.set(String(tab.id), tab);
   renderExtTabs();
   if (typeof updateOnboardingView === "function") updateOnboardingView();
-  if (typeof renderSlackNav === "function") {
-    renderSlackNav();
-    checkUnconfirmedAgentPersonas();
-  }
+  if (typeof renderSlackNav === "function") renderSlackNav();
   if (selectedId && !document.activeElement?.closest?.("#inspect-fields")) renderInspector();
 }
 
