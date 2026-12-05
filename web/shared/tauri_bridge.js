@@ -58,7 +58,7 @@ export function apiUrl(path) {
       window.location?.protocol === "tauri:" ||
       window.location?.protocol === "asset:")
   ) {
-    return `http://127.0.0.1:4096${path.startsWith("/") ? path : `/${path}`}`;
+    return `http://127.0.0.1:8787${path.startsWith("/") ? path : `/${path}`}`;
   }
   return path;
 }
@@ -348,20 +348,39 @@ export function buildPromptInjectionScript(prompt, runId, serviceId = "chatgpt")
       // 1. Check for composer elements
       const composerSelectors = [
         '#prompt-textarea',
-        'rich-textarea div[contenteditable="true"]',
+        '[data-testid*="composer" i] [contenteditable="true"]',
+        'rich-textarea [contenteditable="true"]',
         'div[contenteditable="true"].ProseMirror',
-        'div[contenteditable="true"]',
-        'textarea'
+        '[contenteditable="true"][role="textbox"]',
+        '[data-lexical-editor="true"]',
+        '[role="textbox"][contenteditable="true"]',
+        'textarea:not([disabled])',
+        '[contenteditable="true"]',
+        '[role="textbox"]',
+        'textarea',
+        'input[type="text"]'
       ];
 
-      let composer = null;
-      for (const sel of composerSelectors) {
-        const el = document.querySelector(sel);
-        if (el) {
-          composer = el;
-          break;
-        }
-      }
+      const isVisible = (el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 1 && rect.height > 1 && style.display !== "none" && style.visibility !== "hidden";
+      };
+      const composerCandidates = [...new Set(composerSelectors.flatMap((sel) => {
+        try { return [...document.querySelectorAll(sel)]; } catch(e) { return []; }
+      }))].filter((el) => isVisible(el) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
+      const scoredComposers = composerCandidates
+        .map((el) => {
+          const meta = [el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("data-testid"), el.getAttribute("name")].filter(Boolean).join(" ").toLowerCase();
+          const rect = el.getBoundingClientRect();
+          let score = Math.max(0, rect.bottom) / 100;
+          if (/message|prompt|ask|chat/.test(meta)) score += 30;
+          if (/search|find|filter/.test(meta)) score -= 120;
+          if (el.getAttribute("role") === "searchbox") score -= 120;
+          return { el, score };
+        })
+        .sort((a, b) => b.score - a.score);
+      const composer = scoredComposers[0]?.score > 0 ? scoredComposers[0].el : null;
 
       // Check if login/auth page is shown
       const loginCheck = document.querySelector(
@@ -376,6 +395,34 @@ export function buildPromptInjectionScript(prompt, runId, serviceId = "chatgpt")
         document.title = "__melon_msg__:" + encodeURIComponent(JSON.stringify(state));
         return state;
       }
+
+      // Remember the last response before sending so an old answer is never returned as this run's result.
+      const responseSelectors = [
+        '[data-message-author-role="assistant"] .markdown',
+        '[data-message-author-role="assistant"]',
+        'div[data-is-streaming] .font-claude-message',
+        '[data-testid="assistant-message"]',
+        '.font-claude-message',
+        'model-response message-content .markdown',
+        'model-response message-content',
+        'model-response',
+        '.model-response-text',
+        '.model-response-contents',
+        'div[data-message-author-role="model"]',
+        '[role="article"][data-author="assistant"]'
+      ];
+      const priorResponses = [...new Set(responseSelectors.flatMap((sel) => {
+        try { return [...document.querySelectorAll(sel)]; } catch(e) { return []; }
+      }))].filter(isVisible);
+      const baselineText = String(priorResponses.at(-1)?.innerText || priorResponses.at(-1)?.textContent || "").trim();
+      window.__melonBridgeRuns = window.__melonBridgeRuns || {};
+      window.__melonBridgeRuns[runId] = {
+        baselineText,
+        baselineCount: priorResponses.length,
+        startedAt: Date.now()
+      };
+      const runKeys = Object.keys(window.__melonBridgeRuns);
+      for (const key of runKeys.slice(0, Math.max(0, runKeys.length - 8))) delete window.__melonBridgeRuns[key];
 
       // 2. Insert text with React 18/19 compatibility
       composer.focus();
@@ -395,31 +442,29 @@ export function buildPromptInjectionScript(prompt, runId, serviceId = "chatgpt")
         composer.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: promptText }));
         composer.dispatchEvent(new Event("change", { bubbles: true }));
       } else {
-        const proto = HTMLTextAreaElement.prototype;
+        const proto = composer.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
         const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
         if (setter) setter.call(composer, promptText);
         else composer.value = promptText;
         composer.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: promptText }));
-        composer.dispatchEvent(new Event("input", { bubbles: true }));
         composer.dispatchEvent(new Event("change", { bubbles: true }));
       }
 
       // 3. Find send button or trigger Enter
       const sendSelectors = [
         '[data-testid="send-button"]',
+        '[data-testid*="send" i]',
         'button[aria-label*="Send" i]',
+        '[role="button"][aria-label*="Send" i]',
+        'button[title*="Send" i]',
         'button.bg-composer-primary',
-        'button[type="submit"]',
-        'button[aria-label="Send message"]'
+        'button[type="submit"]'
       ];
-      let btn = null;
-      for (const sel of sendSelectors) {
-        const el = document.querySelector(sel);
-        if (el && !el.disabled && el.getAttribute("aria-disabled") !== "true") {
-          btn = el;
-          break;
-        }
-      }
+      const sendScope = composer.closest("form") || composer.parentElement || document;
+      const sendCandidates = [...new Set(sendSelectors.flatMap((sel) => {
+        try { return [...sendScope.querySelectorAll(sel)]; } catch(e) { return []; }
+      }))].filter((el) => !el.disabled && el.getAttribute("aria-disabled") !== "true" && isVisible(el));
+      const btn = sendCandidates.find((el) => !/stop|cancel/i.test(`${el.getAttribute("aria-label") || ""} ${el.title || ""}`)) || null;
 
       if (btn) {
         btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
@@ -459,6 +504,13 @@ export function buildResponseExtractScript(runId, serviceId = "chatgpt") {
     try {
       const runId = ${JSON.stringify(runId)};
       const serviceId = ${JSON.stringify(serviceId)};
+      const publish = (state) => {
+        try {
+          window.location.assign("melon-bridge://" + serviceId + "?data=" + encodeURIComponent(JSON.stringify(state)));
+        } catch(e) {}
+        document.title = "__melon_msg__:" + encodeURIComponent(JSON.stringify(state));
+        return state;
+      };
       const responseSelectors = [
         '[data-message-author-role="assistant"] .markdown',
         '[data-message-author-role="assistant"]',
@@ -470,43 +522,56 @@ export function buildResponseExtractScript(runId, serviceId = "chatgpt") {
         'model-response',
         '.model-response-text',
         '.model-response-contents',
-        'div[data-message-author-role="model"]'
+        'div[data-message-author-role="model"]',
+        '[role="article"][data-author="assistant"]'
       ];
-
+      const isVisible = (el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 1 && rect.height > 1 && style.display !== "none" && style.visibility !== "hidden";
+      };
+      const allResponses = [...new Set(responseSelectors.flatMap((sel) => {
+        try { return [...document.querySelectorAll(sel)]; } catch(e) { return []; }
+      }))].filter(isVisible);
       let el = null;
       for (const sel of responseSelectors) {
-        const list = document.querySelectorAll(sel);
-        if (list.length > 0) {
-          el = list[list.length - 1];
+        let matches = [];
+        try { matches = [...document.querySelectorAll(sel)].filter((item) => isVisible(item)); } catch(e) {}
+        if (matches.length) {
+          el = matches[matches.length - 1];
           break;
         }
       }
-
       if (!el) {
-        const state = { ok: false, status: "waiting", runId, serviceId };
-        try {
-          window.location.assign("melon-bridge://" + serviceId + "?data=" + encodeURIComponent(JSON.stringify(state)));
-        } catch(e) {}
-        document.title = "__melon_msg__:" + encodeURIComponent(JSON.stringify(state));
-        return state;
+        let fallback = [];
+        try { fallback = [...document.querySelectorAll('main article, [role="main"] article, [role="article"]')]; } catch(e) {}
+        fallback = fallback.filter((item) => isVisible(item) && !/^(user|you)$/i.test(item.getAttribute("data-author") || item.getAttribute("aria-label") || ""));
+        el = fallback[fallback.length - 1] || null;
       }
-
-      const isStreaming = Boolean(document.querySelector(
-        '[data-is-streaming="true"], button[aria-label*="Stop" i], [data-testid="stop-button"], button[aria-label="Stop generating"]'
-      ));
+      if (!el) return publish({ ok: false, status: "waiting", runId, serviceId });
 
       const rawInner = typeof el.innerText === "string" ? el.innerText.trim() : "";
-      const text = rawInner.length > 0 ? el.innerText : (el.textContent || "");
-      const state = { ok: true, status: "extracted", text, streaming: isStreaming, runId, serviceId };
-      try {
-        window.location.assign("melon-bridge://" + serviceId + "?data=" + encodeURIComponent(JSON.stringify(state)));
-      } catch(e) {}
-      document.title = "__melon_msg__:" + encodeURIComponent(JSON.stringify(state));
-      return state;
+      const text = rawInner || String(el.textContent || "").trim();
+      const baseline = window.__melonBridgeRuns?.[runId];
+      if (baseline && text === baseline.baselineText && allResponses.length <= baseline.baselineCount) {
+        return publish({ ok: false, status: "waiting", runId, serviceId });
+      }
+      const stopSelectors = [
+        '[data-is-streaming="true"]',
+        '[aria-busy="true"]',
+        'button[aria-label*="Stop" i]',
+        'button[aria-label*="Cancel" i]',
+        '[data-testid="stop-button"]',
+        'button[aria-label="Stop generating"]'
+      ];
+      const isStreaming = stopSelectors.some((sel) => {
+        try { return [...document.querySelectorAll(sel)].some((item) => isVisible(item)); } catch(e) { return false; }
+      });
+      return publish({ ok: true, status: "extracted", text, streaming: isStreaming, runId, serviceId });
     } catch(err) {
-      const state = { ok: false, error: String(err), runId, serviceId };
+      const state = { ok: false, error: String(err), runId: ${JSON.stringify(runId)}, serviceId: ${JSON.stringify(serviceId)} };
       try {
-        window.location.assign("melon-bridge://" + serviceId + "?data=" + encodeURIComponent(JSON.stringify(state)));
+        window.location.assign("melon-bridge://" + state.serviceId + "?data=" + encodeURIComponent(JSON.stringify(state)));
       } catch(e) {}
       document.title = "__melon_msg__:" + encodeURIComponent(JSON.stringify(state));
       return state;

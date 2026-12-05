@@ -41,6 +41,16 @@ Click **Play** (or **Send into graph**). The example graph runs entirely locally
 with deterministic demo agents, so you can see streaming, fan-out, a join, and a
 sink without configuring anything.
 
+### Desktop app and CLI
+
+The desktop UI and `melon` CLI use the same local hub and run adapters. Start
+`node server/hub.mjs` first, then launch the desktop UI with `npm run tauri:dev`.
+The desktop app connects to `http://127.0.0.1:8787`, the hub's default port. From
+another terminal, run `node bin/melon.mjs ask "Review this design"` to send a prompt to a
+bridged browser tab, or use `--role` / `--tab` to choose the recipient. CLI-backed
+co-work turns use the hub's `agy` or `opencode` adapter so streaming and task
+completion are shared with the browser UI.
+
 ### Real browser agents
 
 1. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**,

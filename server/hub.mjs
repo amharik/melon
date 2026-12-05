@@ -1286,6 +1286,7 @@ function adapterPackRecord() {
 function originAllowed(origin) {
   if (!origin) return false;
   if (origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://")) return true;
+  if (["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].includes(origin)) return true;
   try {
     const url = new URL(origin);
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;

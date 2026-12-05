@@ -29,7 +29,7 @@ export function isDebateTrigger(rawText) {
 
 export function buildDebateTurnPrompt({ topic, role, roundNumber, previousOutput = "", initialProposal = "" }) {
   const cleanTopic = topic || "System Architecture & Implementation";
-  if (role === "proposer" || roundNumber === 1) {
+  if (role === "proposer") {
     return `[Autonomous Multi-Agent Debate]\nGoal: ${cleanTopic}\nRole: Lead Architect / Proposer (Round 1)\n\nTask: Propose a concrete technical solution, architecture, or design. Detail key components, trade-offs, and implementation specifications.`;
   }
 
@@ -43,16 +43,22 @@ export function buildDebateTurnPrompt({ topic, role, roundNumber, previousOutput
 
 export function synthesizeDebateConsensus({ topic, turns = [], artifacts = [] }) {
   const cleanTopic = topic || "Technical Specification";
-  const debaters = [...new Set(turns.map((t) => t.speaker || t.handle))];
+  const debaters = [...new Set(turns.map((turn) => turn.speaker || turn.handle).filter(Boolean))];
   const artifactCount = Array.isArray(artifacts) ? artifacts.length : 0;
+  const contributions = turns
+    .map((turn) => {
+      const speaker = turn.speaker || turn.handle || "Agent";
+      const role = turn.role ? ` · ${turn.role}` : "";
+      const content = String(turn.content || "").trim().slice(0, 1800);
+      return content ? `#### ${speaker}${role}\n\n${content}` : "";
+    })
+    .filter(Boolean);
 
-  return `### Verified Consensus: ${cleanTopic}\n\n` +
-    `**Debate Rounds Completed:** ${turns.length} round(s) across **${debaters.join(", ")}**.\n\n` +
-    `**Key Architecture Decisions:**\n` +
-    `- **Architectural Foundation:** Validated proposal and core abstractions established.\n` +
-    `- **Adversarial Hardening:** Stress-tested edge cases, security boundaries, and scalability considerations incorporated.\n` +
-    `- **Implementation Artifacts:** ${artifactCount} concrete artifact(s) captured in Channel Blackboard.\n\n` +
-    `*(Autonomous multi-agent debate concluded successfully. All state preserved in Channel Blackboard.)*`;
+  return `### Co-work review: ${cleanTopic}\n\n` +
+    `**Contributors:** ${debaters.length ? debaters.join(", ") : "None"}. **Completed turns:** ${turns.length}.\n\n` +
+    `${contributions.length ? contributions.join("\n\n") : "No agent contributions were captured."}\n\n` +
+    `**Captured artifacts:** ${artifactCount} concrete artifact(s) in the Channel Blackboard.\n\n` +
+    `*This is a consolidated record of agent contributions, not an automatic verification or proof of consensus. Review disagreements and artifacts before applying changes.*`;
 }
 
 export function formatAcpMessageChunk(text, runId = "") {

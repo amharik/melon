@@ -29,7 +29,6 @@ import {
   closeAgentWindow,
   getAgentMessage,
   clearAgentMessage,
-  runCliAgent,
   buildAuthCheckScript,
   buildPromptInjectionScript,
   buildResponseExtractScript,
@@ -3090,9 +3089,11 @@ async function renderChannelBlackboardPane(channelId) {
       board.status === "debating"
         ? `⚡ Debating (R${board.round})`
         : board.status === "concluded"
-          ? "✓ Concluded"
-          : "Idle";
-    statusBadge.className = `sheet-badge ${board.status === "debating" ? "badge-warning" : board.status === "concluded" ? "badge-success" : ""}`;
+          ? "✓ Complete"
+          : board.status === "error"
+            ? "⚠ Incomplete"
+            : "Idle";
+    statusBadge.className = `sheet-badge ${board.status === "debating" || board.status === "error" ? "badge-warning" : board.status === "concluded" ? "badge-success" : ""}`;
   }
 
   body.innerHTML = `
@@ -3125,8 +3126,8 @@ async function renderChannelBlackboardPane(channelId) {
         ? `
     <div class="blackboard-section">
       <div class="blackboard-section-head">
-        <span class="blackboard-section-title">Consensus &amp; Decisions</span>
-        <span class="sheet-badge badge-success">Verified</span>
+        <span class="blackboard-section-title">Co-work Outcome</span>
+        <span class="sheet-badge badge-warning">Review before applying</span>
       </div>
       <div class="blackboard-consensus-box">
         ${renderMarkdown(board.consensus)}
@@ -3188,38 +3189,144 @@ async function renderChannelBlackboardPane(channelId) {
   pane.hidden = false;
 }
 
-async function dispatchTurnToAgent(agentTarget, promptText, runId) {
-  if (isTauri()) {
-    // 1. CLI Agent
-    if (
-      agentTarget.type === "cli" ||
-      agentTarget.adapter === "opencode" ||
-      agentTarget.adapter === "agy"
-    ) {
-      return new Promise((resolve) => {
-        let textBuf = "";
-        runCliAgent(
-          {
-            runId,
-            agentName: agentTarget.name,
-            command: agentTarget.adapter === "agy" ? "agy" : "opencode",
-            args: ["run"],
-            prompt: promptText,
-          },
-          {
-            onChunk: (chunk) => {
-              textBuf += chunk;
-            },
-            onDone: () => resolve(textBuf.trim() || "Task completed successfully."),
-            onError: (err) => resolve(`*(CLI execution note: ${err})*`),
-          },
-        ).then((spawned) => {
-          if (!spawned) resolve("Execution dispatched to CLI agent.");
-        });
-      });
+function mergeChatStreamText(current = "", incoming = "") {
+  const previous = String(current || "");
+  const next = String(incoming || "");
+  if (!next) return previous;
+  if (next.startsWith(previous)) return next;
+  if (previous.startsWith(next) || previous.endsWith(next)) return previous;
+  return previous + next;
+}
+
+function hubTargetForAgent(agentTarget = {}) {
+  const adapter = String(agentTarget.adapter || "").toLowerCase();
+  if (agentTarget.type === "tab" || agentTarget.type === "extension" || agentTarget.tabId != null) {
+    return {
+      type: "extension",
+      tabId: agentTarget.tabId,
+      adapter: agentTarget.adapter || "auto",
+    };
+  }
+  if (agentTarget.type === "cli" || adapter === "agy" || adapter === "opencode") {
+    return { type: adapter === "agy" ? "agy" : "opencode" };
+  }
+  if (["agy", "opencode", "llm", "acp"].includes(agentTarget.type)) {
+    return { type: agentTarget.type };
+  }
+  throw new Error("This agent has no hub-compatible adapter. Bind a browser tab or configure agy/opencode.");
+}
+
+function dispatchHubTurn(agentTarget, promptText, runId, { onChunk, timeoutMs = 180000 } = {}) {
+  const target = hubTargetForAgent(agentTarget);
+  const EventSourceApi = globalThis.EventSource || window.EventSource;
+  if (typeof EventSourceApi !== "function") {
+    return Promise.reject(new Error("This environment does not support the hub event stream."));
+  }
+
+  return new Promise((resolve, reject) => {
+    const source = new EventSourceApi(apiUrl("/api/events"));
+    let output = "";
+    let dispatched = false;
+    let settled = false;
+    let recoveryTimer = null;
+    const timer = setTimeout(() => fail(new Error("Agent response timed out."), true), timeoutMs);
+    const connectTimer = setTimeout(
+      () => fail(new Error("Could not connect to the Melon hub event stream.")),
+      10000,
+    );
+
+    function finish(error, value, cancel = false) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(connectTimer);
+      clearInterval(recoveryTimer);
+      source.close();
+      if (cancel && dispatched) {
+        fetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" }).catch(() => {});
+      }
+      if (error) reject(error);
+      else resolve(value);
     }
 
-    // 2. Web Agent
+    function fail(error, cancel = false) {
+      finish(error, null, cancel);
+    }
+
+    source.onopen = async () => {
+      clearTimeout(connectTimer);
+      if (dispatched || settled) return;
+      dispatched = true;
+      try {
+        const response = await fetch("/api/runs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ runId, prompt: promptText, target }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Hub rejected the run (${response.status}).`);
+        recoveryTimer = setInterval(async () => {
+          try {
+            const taskResponse = await fetch(`/api/tasks/${encodeURIComponent(runId)}`);
+            if (!taskResponse.ok || settled) return;
+            const taskData = await taskResponse.json().catch(() => ({}));
+            const task = taskData.task;
+            if (!task || settled) return;
+            const snapshot = task.text || task.partialText || "";
+            if (snapshot) {
+              output = mergeChatStreamText(output, snapshot);
+              if (typeof onChunk === "function") onChunk(output);
+            }
+            if (task.status === "done") finish(null, output);
+            else if (task.status === "error" || task.status === "cancelled") {
+              fail(new Error(task.error || `Agent run ${task.status}.`));
+            }
+          } catch {}
+        }, 1200);
+      } catch (error) {
+        fail(error, true);
+      }
+    };
+
+    source.onmessage = (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (message.type !== "run.event" || message.runId !== runId) return;
+      const eventData = message.event || {};
+      if (eventData.type === "chunk" && eventData.text) {
+        output = mergeChatStreamText(output, eventData.text);
+        if (typeof onChunk === "function") onChunk(output);
+      } else if (eventData.type === "done") {
+        output = mergeChatStreamText(output, eventData.text || "");
+        finish(null, output);
+      } else if (eventData.type === "error") {
+        fail(new Error(eventData.error?.message || "Agent run failed."));
+      } else if (eventData.type === "cancelled") {
+        fail(new Error("Agent run was cancelled."));
+      }
+    };
+
+    source.onerror = () => {
+      if (source.readyState === 2) fail(new Error("The Melon hub event stream closed."), true);
+    };
+  });
+}
+
+async function dispatchTurnToAgent(agentTarget, promptText, runId) {
+  if (
+    agentTarget.type === "cli" ||
+    agentTarget.adapter === "opencode" ||
+    agentTarget.adapter === "agy"
+  ) {
+    return dispatchHubTurn(agentTarget, promptText, runId);
+  }
+
+  if (isTauri()) {
+    // Native web agents retain their signed-in desktop webview session.
     const isWebAgent = agentTarget.type === "web" && !agentTarget.tabId;
     if (isWebAgent) {
       const serviceId = agentTarget.category || agentTarget.adapter || "chatgpt";
@@ -3244,15 +3351,22 @@ async function dispatchTurnToAgent(agentTarget, promptText, runId) {
       await new Promise((r) => setTimeout(r, 250));
 
       let rawMsg = await getAgentMessage(serviceId);
-      let payload = rawMsg && typeof rawMsg === "string" ? JSON.parse(rawMsg) : rawMsg;
-      if (payload && payload.status === "needs_auth") {
+      let payload = rawMsg;
+      if (typeof rawMsg === "string") {
+        try {
+          payload = JSON.parse(rawMsg);
+        } catch {
+          payload = null;
+        }
+      }
+      if (payload?.runId === runId && payload.status === "needs_auth") {
         return `🔒 Authentication required for ${agentTarget.name}. Please sign in to enable autonomous responses.`;
       }
 
       return new Promise((resolve) => {
         let lastText = "";
         let iterations = 0;
-        const maxIterations = 60;
+        const maxIterations = 240;
         const poll = setInterval(async () => {
           iterations++;
           await clearAgentMessage(serviceId);
@@ -3261,9 +3375,16 @@ async function dispatchTurnToAgent(agentTarget, promptText, runId) {
           await new Promise((r) => setTimeout(r, 100));
 
           let extRaw = await getAgentMessage(serviceId);
-          let extPayload = extRaw && typeof extRaw === "string" ? JSON.parse(extRaw) : extRaw;
+          let extPayload = extRaw;
+          if (typeof extRaw === "string") {
+            try {
+              extPayload = JSON.parse(extRaw);
+            } catch {
+              extPayload = null;
+            }
+          }
 
-          if (extPayload && extPayload.ok && typeof extPayload.text === "string") {
+          if (extPayload?.runId === runId && extPayload.ok && typeof extPayload.text === "string") {
             const currentText = extPayload.text.trim();
             if (currentText) lastText = currentText;
             if (!extPayload.streaming && currentText.length > 0 && iterations > 2) {
@@ -3275,33 +3396,15 @@ async function dispatchTurnToAgent(agentTarget, promptText, runId) {
 
           if (iterations >= maxIterations) {
             clearInterval(poll);
-            resolve(lastText || "Response extracted from agent.");
+            resolve(lastText || "*(response timeout: no new response received from agent.)*");
           }
         }, 500);
       });
     }
   }
 
-  // Fallback for Extension Tabs and Server Runs
-  const runTarget =
-    agentTarget.type === "tab"
-      ? { type: "extension", tabId: agentTarget.tabId, adapter: agentTarget.adapter || "auto" }
-      : { type: agentTarget.type || "web" };
-
   try {
-    const res = await fetch("/api/runs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        runId,
-        prompt: promptText,
-        target: runTarget,
-      }),
-    });
-    if (res.ok) {
-      return `Turn dispatched to ${agentTarget.name}.`;
-    }
-    return `Dispatched turn to ${agentTarget.name}.`;
+    return await dispatchHubTurn(agentTarget, promptText, runId);
   } catch (err) {
     return `*(Turn dispatch error: ${err.message})*`;
   }
@@ -3314,6 +3417,7 @@ async function startChannelAutonomousDebate({
   topic = "",
   maxRounds = 2,
 }) {
+  const debateSessionId = `debate_${channelId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const contacts = getSlackContacts();
   const debaterContacts = [];
   for (const m of mentions) {
@@ -3331,7 +3435,7 @@ async function startChannelAutonomousDebate({
   }
 
   if (debaterContacts.length < 2) {
-    for (const defId of ["chatgpt", "claude", "agy"]) {
+    for (const defId of ["chatgpt", "claude", "agy", "opencode"]) {
       if (!debaterContacts.some((c) => c.id === defId || c.adapter === defId)) {
         const found = contacts.find(
           (c) => c.id === defId || c.category === defId || c.adapter === defId,
@@ -3339,6 +3443,10 @@ async function startChannelAutonomousDebate({
         if (found) debaterContacts.push(found);
       }
     }
+  }
+  if (debaterContacts.length < 2) {
+    toast("Co-work needs at least two configured agents. Add or bind another web/CLI agent first.", true);
+    return;
   }
 
   let cleanTopic = topic;
@@ -3350,12 +3458,13 @@ async function startChannelAutonomousDebate({
   }
   if (!cleanTopic) cleanTopic = "Autonomous multi-agent technical proposal and critique";
 
+  const roundLimit = Math.min(3, Math.max(1, Math.floor(Number(maxRounds) || 2)));
   const initBoard = {
     channel: channelId,
     topic: cleanTopic,
     status: "debating",
     round: 1,
-    maxRounds: Math.min(3, Math.max(2, debaterContacts.length)),
+    maxRounds: roundLimit,
     participants: debaterContacts.map((c) => `@${c.handle}`),
     turns: [],
     consensus: "",
@@ -3382,84 +3491,86 @@ async function startChannelAutonomousDebate({
   renderSlackMessages();
   persistSlackMessage(bannerMsg);
 
-  let previousOutput = "";
   let initialProposal = "";
+  let hasTurnErrors = false;
   const turns = [];
 
-  for (let idx = 0; idx < debaterContacts.length; idx++) {
-    const currentAgent = debaterContacts[idx];
-    const roundNumber = idx + 1;
-    const role =
-      idx === 0
-        ? "proposer"
-        : idx === debaterContacts.length - 1 && currentAgent.tag === "CLI"
-          ? "implementer"
-          : "critic";
+  for (let roundNumber = 1; roundNumber <= roundLimit; roundNumber++) {
+    for (let idx = 0; idx < debaterContacts.length; idx++) {
+      const currentAgent = debaterContacts[idx];
+      const isFinalTurn = roundNumber === roundLimit && idx === debaterContacts.length - 1;
+      const isCliAgent =
+        currentAgent.type === "cli" ||
+        currentAgent.adapter === "agy" ||
+        currentAgent.adapter === "opencode" ||
+        currentAgent.tag === "CLI";
+      const role = turns.length === 0 ? "proposer" : isFinalTurn && isCliAgent ? "implementer" : "critic";
+      const previousOutput = turns
+        .slice(-Math.max(2, debaterContacts.length))
+        .map((turn) => `${turn.speaker} (${turn.role}):\n${turn.content}`)
+        .join("\n\n");
+      const turnPrompt = buildDebateTurnPrompt({
+        topic: cleanTopic,
+        role,
+        roundNumber,
+        previousOutput,
+        initialProposal,
+      });
 
-    const turnPrompt = buildDebateTurnPrompt({
-      topic: cleanTopic,
-      role,
-      roundNumber,
-      previousOutput,
-      initialProposal,
-    });
+      const typingBar = $("#slack-typing-bar");
+      const typingText = $("#slack-typing-text");
+      if (typingBar) typingBar.hidden = false;
+      if (typingText)
+        typingText.textContent = `Round ${roundNumber}: ${currentAgent.name} (${role}) is reasoning...`;
 
-    const typingBar = $("#slack-typing-bar");
-    const typingText = $("#slack-typing-text");
-    if (typingBar) typingBar.hidden = false;
-    if (typingText)
-      typingText.textContent = `Round ${roundNumber}: ${currentAgent.name} (${role}) is reasoning...`;
+      let turnResult = "";
+      try {
+        turnResult = await dispatchTurnToAgent(
+          currentAgent,
+          turnPrompt,
+          `${debateSessionId}_r${roundNumber}_a${idx + 1}`,
+        );
+      } catch (err) {
+        turnResult = `*(failed to complete turn: ${err.message})*`;
+      }
+      if (String(turnResult).startsWith("*(") || String(turnResult).startsWith("🔒")) hasTurnErrors = true;
+      if (typingBar) typingBar.hidden = true;
+      if (turns.length === 0) initialProposal = turnResult;
 
-    let turnResult = "";
-    try {
-      turnResult = await dispatchTurnToAgent(
-        currentAgent,
-        turnPrompt,
-        `debate_${channelId}_r${roundNumber}`,
-      );
-    } catch (err) {
-      turnResult = `*(failed to complete turn: ${err.message})*`;
+      const turnRecord = {
+        round: roundNumber,
+        speaker: currentAgent.name,
+        avatar: currentAgent.avatar,
+        tag: currentAgent.tag,
+        role,
+        content: turnResult,
+        timestamp: Date.now(),
+      };
+      turns.push(turnRecord);
+      await saveChannelBlackboard(channelId, { round: roundNumber, turns });
+      renderChannelBlackboardPane(channelId);
+
+      const roleTitle =
+        role === "proposer"
+          ? "Proposal"
+          : role === "critic"
+            ? "Adversarial Critique & Refinement"
+            : "Implementation & Verification";
+      const turnMsg = {
+        id: `msg_debate_${Date.now()}_r${roundNumber}_a${idx + 1}`,
+        author: currentAgent.name,
+        avatar: currentAgent.avatar,
+        tag: currentAgent.tag,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        text: `### Round ${roundNumber}: ${roleTitle}\n\n${turnResult}`,
+        isUser: false,
+        debateRole: role,
+      };
+      list.push(turnMsg);
+      renderSlackMessages();
+      persistSlackMessage(turnMsg);
+      await new Promise((r) => setTimeout(r, 300));
     }
-
-    if (typingBar) typingBar.hidden = true;
-    previousOutput = turnResult;
-    if (idx === 0) initialProposal = turnResult;
-
-    const turnRecord = {
-      round: roundNumber,
-      speaker: currentAgent.name,
-      avatar: currentAgent.avatar,
-      tag: currentAgent.tag,
-      role,
-      content: turnResult,
-      timestamp: Date.now(),
-    };
-    turns.push(turnRecord);
-    await saveChannelBlackboard(channelId, { round: roundNumber, turns });
-    renderChannelBlackboardPane(channelId);
-
-    const roleTitle =
-      role === "proposer"
-        ? "Proposal"
-        : role === "critic"
-          ? "Adversarial Critique & Refinement"
-          : "Implementation & Verification";
-
-    const turnMsg = {
-      id: `msg_debate_${Date.now()}_r${roundNumber}`,
-      author: currentAgent.name,
-      avatar: currentAgent.avatar,
-      tag: currentAgent.tag,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      text: `### Round ${roundNumber}: ${roleTitle}\n\n${turnResult}`,
-      isUser: false,
-      debateRole: role,
-    };
-    list.push(turnMsg);
-    renderSlackMessages();
-    persistSlackMessage(turnMsg);
-
-    await new Promise((r) => setTimeout(r, 600));
   }
 
   const artifacts = [];
@@ -3483,7 +3594,7 @@ async function startChannelAutonomousDebate({
   });
 
   await saveChannelBlackboard(channelId, {
-    status: "concluded",
+    status: hasTurnErrors ? "error" : "concluded",
     consensus: consensusText,
     artifacts: artifacts.map((a, i) => ({
       id: `art_${i}`,
@@ -3498,9 +3609,9 @@ async function startChannelAutonomousDebate({
     id: `msg_debate_${Date.now()}_verdict`,
     author: "Debate Arena",
     avatar: "🏆",
-    tag: "CONSENSUS",
+    tag: "OUTCOME",
     time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    text: `🏆 **Autonomous Debate Concluded · Consensus Reached**\n\n${consensusText}\n\n*(Artifacts are preserved in the Channel Blackboard drawer. Open 📋 Blackboard to review.)*`,
+    text: `${hasTurnErrors ? "⚠️ **Co-work Review Incomplete**" : "🏁 **Co-work Review Complete**"}\n\n${consensusText}\n\n*(Artifacts are preserved in the Channel Blackboard drawer. Review the contributions before applying them.)*`,
     isUser: false,
     isConsensus: true,
   };
@@ -3692,42 +3803,22 @@ async function sendSlackMessage() {
     },
   });
 
+  if (
+    agentTarget.type === "cli" ||
+    agentTarget.adapter === "opencode" ||
+    agentTarget.adapter === "agy"
+  ) {
+    const runner = slackChatRunners.get(runId);
+    if (runner) runner.hubManaged = true;
+    dispatchHubTurn(agentTarget, effectivePrompt, runId, {
+      onChunk: (text) => runner?.onChunk(text),
+    })
+      .then((text) => runner?.onDone(text))
+      .catch((err) => runner?.onError(err.message));
+    return;
+  }
+
   if (isTauri()) {
-    if (
-      agentTarget.type === "cli" ||
-      agentTarget.adapter === "opencode" ||
-      agentTarget.adapter === "agy"
-    ) {
-      const runner = slackChatRunners.get(runId);
-      const spawned = await runCliAgent(
-        {
-          runId,
-          agentName: agentTarget.name,
-          command: agentTarget.adapter === "agy" ? "agy" : "opencode",
-          args: ["run"],
-          prompt: effectivePrompt,
-        },
-        {
-          onChunk: (chunk) => {
-            if (runner) runner.onChunk((agentMsg.text || "") + chunk);
-          },
-          onDone: () => {
-            if (runner) runner.onDone(agentMsg.text);
-          },
-          onError: (err) => {
-            if (runner) runner.onError(err);
-          },
-        },
-      );
-      if (spawned) return;
-
-      // Fail fast if CLI command failed to launch rather than falling through to /api/runs
-      if (runner) {
-        runner.onError(`Could not start CLI agent "${agentTarget.name}". Ensure "${agentTarget.adapter === "agy" ? "agy" : "opencode"}" is installed and in your PATH.`);
-      }
-      return;
-    }
-
     const isWebAgent = agentTarget.type === "web" && !agentTarget.tabId;
 
     if (isWebAgent) {
@@ -3782,7 +3873,7 @@ async function sendSlackMessage() {
         }
       }
 
-      if (payload && payload.status === "needs_auth") {
+      if (payload?.runId === runId && payload.status === "needs_auth") {
         agentAuthStates.set(serviceId, false);
         renderSlackHeader();
         renderSlackNav();
@@ -3806,7 +3897,7 @@ async function sendSlackMessage() {
       const runner = slackChatRunners.get(runId);
       let lastText = "";
       let iterations = 0;
-      const maxIterations = 80; // ~40 seconds with responsive status
+      const maxIterations = 240; // up to two minutes for slower chat services
 
       const pollInterval = setInterval(async () => {
         iterations++;
@@ -3834,7 +3925,7 @@ async function sendSlackMessage() {
           }
         }
 
-        if (extPayload && extPayload.ok && typeof extPayload.text === "string") {
+        if (extPayload?.runId === runId && extPayload.ok && typeof extPayload.text === "string") {
           agentAuthStates.set(serviceId, true);
           const currentText = extPayload.text.trim();
           if (currentText && currentText !== lastText) {
@@ -6478,6 +6569,7 @@ const slackChatRunners = new Map();
 function handleHubRunEvent(message) {
   if (slackChatRunners.has(String(message.runId))) {
     const runner = slackChatRunners.get(String(message.runId));
+    if (runner.hubManaged) return;
     const event = message.event || {};
     if (event.type === "chunk") {
       runner.onChunk(event.text || "");
@@ -6904,9 +6996,9 @@ function updateStatus() {
   }
   const hubChip = $("#chip-hub");
   if (isTauri()) {
-    hubChip.textContent = "desktop: tauri (native)";
-    hubChip.classList.add("ok");
-    hubChip.classList.remove("bad");
+    hubChip.textContent = hub.online ? "desktop · hub online" : "desktop · hub offline";
+    hubChip.classList.toggle("ok", hub.online);
+    hubChip.classList.toggle("bad", !hub.online);
   } else {
     hubChip.textContent = hub.online
       ? hub.kev

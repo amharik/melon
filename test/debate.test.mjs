@@ -39,6 +39,15 @@ test("buildDebateTurnPrompt builds contextual prompts for proposer, critic, and 
   assert.ok(p1.includes("JWT vs Session tokens"));
   assert.ok(p1.includes("Lead Architect / Proposer"));
 
+  const firstRoundCritic = buildDebateTurnPrompt({
+    topic: "JWT vs Session tokens",
+    role: "critic",
+    roundNumber: 1,
+    previousOutput: "Initial proposal",
+  });
+  assert.ok(firstRoundCritic.includes("Adversarial Critic & Reviewer"));
+  assert.ok(!firstRoundCritic.includes("Lead Architect / Proposer"));
+
   const p2 = buildDebateTurnPrompt({
     topic: "JWT vs Session tokens",
     role: "critic",
@@ -73,6 +82,8 @@ test("synthesizeDebateConsensus aggregates rounds and debaters into markdown ver
   assert.ok(summary.includes("Distributed Lock Mechanism"));
   assert.ok(summary.includes("ChatGPT, Claude, Agy"));
   assert.ok(summary.includes("1 concrete artifact(s)"));
+  assert.match(summary, /not an automatic verification/i);
+  assert.doesNotMatch(summary, /Verified Consensus/);
 });
 
 test("server/blackboard manages channel-scoped blackboards while keeping readBlackboard backwards compatible", () => {

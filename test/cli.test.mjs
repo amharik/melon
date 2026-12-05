@@ -6,6 +6,7 @@ import {
   resolveTargetTab,
   extractShellCommands,
   mergeStreamText,
+  requestJson,
 } from "../bin/melon.mjs";
 
 test("cli argument parsing captures flags and commands", () => {
@@ -113,8 +114,9 @@ test("mergeStreamText handles delta and cumulative chunks without duplication", 
   assert.deepEqual(mergeStreamText("Hello", " world"), { text: "Hello world", delta: " world" });
   // Cumulative snapshots (some adapters).
   assert.deepEqual(mergeStreamText("Hello", "Hello world"), { text: "Hello world", delta: " world" });
-  // Duplicate replay is ignored.
+  // Duplicate replay and shorter cumulative snapshots are ignored.
   assert.deepEqual(mergeStreamText("Hello world", "world"), { text: "Hello world", delta: "" });
+  assert.deepEqual(mergeStreamText("Hello world", "Hello"), { text: "Hello world", delta: "" });
 });
 
 test("extractShellCommands extracts clean shell commands from markdown code blocks", () => {
@@ -135,4 +137,29 @@ cat package.json
 
   const cmds = extractShellCommands(markdown);
   assert.deepEqual(cmds, ["npm run build", "npm test -- -t tasks", "cat package.json"]);
+});
+
+test("requestJson sends JSON content type for hub POST requests", async () => {
+  const originalFetch = globalThis.fetch;
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url, options };
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const result = await requestJson("http://127.0.0.1:8787/api/runs", {
+      method: "POST",
+      body: { runId: "cli-test" },
+      token: "test-token",
+    });
+    assert.equal(result.ok, true);
+    assert.equal(request.options.headers["content-type"], "application/json");
+    assert.equal(request.options.headers.authorization, "Bearer test-token");
+    assert.deepEqual(JSON.parse(request.options.body), { runId: "cli-test" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

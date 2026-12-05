@@ -152,12 +152,15 @@ async function requestJson(url, options = {}) {
     accept: "application/json",
     ...(options.headers || {}),
   };
+  if (options.body !== undefined && !headers["content-type"] && !headers["Content-Type"]) {
+    headers["content-type"] = "application/json";
+  }
   if (token) headers.authorization = `Bearer ${token}`;
 
   const res = await fetch(url, {
     method: options.method || "GET",
     headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
 
   if (!res.ok) {
@@ -441,7 +444,7 @@ export function mergeStreamText(current = "", incoming = "") {
   const next = String(incoming || "");
   if (!next) return { text: prev, delta: "" };
   if (next.startsWith(prev)) return { text: next, delta: next.slice(prev.length) };
-  if (prev.endsWith(next)) return { text: prev, delta: "" };
+  if (prev.startsWith(next) || prev.endsWith(next)) return { text: prev, delta: "" };
   return { text: prev + next, delta: next };
 }
 
@@ -1115,4 +1118,5 @@ export {
   handleDo,
   handleDecide,
   extractShellCommands,
+  requestJson,
 };

@@ -191,6 +191,17 @@ test("hub serves the app, enforces CORS, and brokers extension runs", async (t) 
   });
   assert.equal(local.headers.get("access-control-allow-origin"), `http://127.0.0.1:${port}`);
 
+  const tauriPreflight = await fetch(`${base}/api/runs`, {
+    method: "OPTIONS",
+    headers: { origin: "tauri://localhost", "access-control-request-method": "POST" },
+  });
+  assert.equal(tauriPreflight.status, 204);
+  assert.equal(tauriPreflight.headers.get("access-control-allow-origin"), "tauri://localhost");
+  const windowsTauriOrigin = await fetch(`${base}/api/health`, {
+    headers: { origin: "http://tauri.localhost" },
+  });
+  assert.equal(windowsTauriOrigin.headers.get("access-control-allow-origin"), "http://tauri.localhost");
+
   const csrf = await fetch(`${base}/api/runs`, {
     method: "POST",
     headers: { origin: "https://evil.example", "content-type": "application/json" },

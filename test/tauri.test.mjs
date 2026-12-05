@@ -245,6 +245,8 @@ test("Prompt injection script and response extraction script generate expected c
   assert.ok(injectCode.includes("Analyze architecture"));
   assert.ok(injectCode.includes("run_abc"));
   assert.ok(injectCode.includes("needs_auth"));
+  assert.ok(injectCode.includes("baselineText"));
+  assert.ok(injectCode.includes('[role="textbox"]'));
   assert.ok(injectCode.includes("__melon_msg__:"));
 
   const extractCode = buildResponseExtractScript("run_abc");
@@ -252,6 +254,8 @@ test("Prompt injection script and response extraction script generate expected c
   assert.ok(extractCode.includes("extracted"));
   assert.ok(extractCode.includes("model-response"));
   assert.ok(extractCode.includes("font-claude-message"));
+  assert.ok(extractCode.includes("baselineCount"));
+  assert.ok(extractCode.includes("status: \"waiting\""));
   assert.ok(extractCode.includes("__melon_msg__:"));
 });
 
@@ -329,7 +333,7 @@ test("CSS styles contain active/needs-auth states for buttons and presence dots"
   assert.ok(css.includes(".presence-dot.idle.unauthed"));
 });
 
-test("apiUrl maps relative paths to localhost:4096 in Tauri environment", () => {
+test("apiUrl maps relative paths to the Melon hub in Tauri environment", () => {
   // In normal browser
   assert.equal(apiUrl("/api/runs"), "/api/runs");
 
@@ -342,8 +346,10 @@ test("apiUrl maps relative paths to localhost:4096 in Tauri environment", () => 
     },
   };
   try {
-    assert.equal(apiUrl("/api/runs"), "http://127.0.0.1:4096/api/runs");
-    assert.equal(apiUrl("api/messages"), "http://127.0.0.1:4096/api/messages");
+    assert.equal(apiUrl("/api/runs"), "http://127.0.0.1:8787/api/runs");
+    assert.equal(apiUrl("api/messages"), "http://127.0.0.1:8787/api/messages");
+    globalThis.window.location = { origin: "tauri://localhost", protocol: "tauri:" };
+    assert.equal(apiUrl("/api/health"), "http://127.0.0.1:8787/api/health");
   } finally {
     delete globalThis.window;
   }
