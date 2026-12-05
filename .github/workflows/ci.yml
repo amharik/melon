@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [dev]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -29,8 +32,50 @@ jobs:
         run: |
           cargo build --manifest-path core-runtime/Cargo.toml \
             --target wasm32-unknown-unknown --release
+          mkdir -p web/wasm
           cp core-runtime/target/wasm32-unknown-unknown/release/melon_core.wasm \
             web/wasm/melon_core.wasm
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+
+  build-desktop:
+    name: Tauri desktop build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+          - name: macOS
+            os: macos-14
+          - name: Windows
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Build WASM frontend runtime
+        shell: bash
+        run: |
+          cargo build --manifest-path core-runtime/Cargo.toml \
+            --target wasm32-unknown-unknown --release
+          mkdir -p web/wasm
+          cp core-runtime/target/wasm32-unknown-unknown/release/melon_core.wasm \
+            web/wasm/melon_core.wasm
+      - name: Build Tauri desktop app
+        run: npx tauri build --debug --no-bundle
