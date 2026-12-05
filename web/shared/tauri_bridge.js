@@ -224,56 +224,6 @@ export async function clearAgentMessage(id) {
   }
 }
 
-export async function runCliAgent(
-  { runId, agentName, command, args = [], prompt, cwd = null },
-  { onChunk, onDone, onError },
-) {
-  if (!isTauri()) return false;
-
-  const eventApi = window.__TAURI__?.event || window.__TAURI_INTERNALS__?.event;
-  let unlisten = null;
-
-  if (eventApi && typeof eventApi.listen === "function") {
-    unlisten = await eventApi.listen("cli-output", (event) => {
-      const payload = event.payload || {};
-      if (payload.run_id !== runId) return;
-
-      if (payload.chunk && typeof onChunk === "function") {
-        onChunk(payload.chunk);
-      }
-
-      if (payload.is_done) {
-        if (payload.is_error && typeof onError === "function") {
-          onError(payload.chunk || "Process exited with error");
-        } else if (typeof onDone === "function") {
-          onDone();
-        }
-        if (typeof unlisten === "function") {
-          unlisten();
-        }
-      }
-    });
-  }
-
-  try {
-    await tauriInvoke("run_cli_agent", {
-      req: {
-        run_id: runId,
-        agent_name: agentName,
-        command,
-        args,
-        prompt,
-        cwd,
-      },
-    });
-    return true;
-  } catch (err) {
-    if (typeof onError === "function") onError(String(err));
-    if (typeof unlisten === "function") unlisten();
-    return false;
-  }
-}
-
 /**
  * Builds the DOM probe script to check if an agent is authenticated
  */

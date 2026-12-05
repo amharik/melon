@@ -113,6 +113,8 @@ function parseCliArgs(args) {
       parsed.candidates = positional.slice(2);
     } else if (parsed.command === "export") {
       parsed.runId = positional[1] || "";
+    } else if (parsed.command === "setup") {
+      parsed.command = "doctor";
     } else if (parsed.command === "tasks" || parsed.command === "ps") {
       parsed.command = "tasks";
       parsed.filter = positional[1] || "all";
@@ -733,34 +735,21 @@ async function handleExport(opts) {
 // Command: melon doctor
 async function handleDoctor(opts) {
   const hubUrl = getHubUrl(opts.hub);
-  console.log(`\n🍈 Melon Environment Diagnostic Doctor (v${VERSION})\n`);
+  console.log(`\n🍈 Melon Setup & Protocol Check (v${VERSION})\n`);
 
   let issues = 0;
 
   // 1. Node runtime
   const nodeVer = process.versions.node;
   const major = parseInt(nodeVer.split(".")[0], 10);
-  if (major >= 20) {
-    console.log(`  [✔] Node.js Runtime:        v${nodeVer} (Supported)`);
+  if (major >= 24) {
+    console.log(`  [✔] Node.js Runtime:        v${nodeVer} (supported)`);
   } else {
-    console.log(`  [✗] Node.js Runtime:        v${nodeVer} (Node 20+ required!)`);
+    console.log(`  [✗] Node.js Runtime:        v${nodeVer} (Node 24+ required)`);
     issues++;
   }
 
-  // 2. WASM Core
-  let wasmPath = path.resolve(process.cwd(), "web", "wasm", "melon_core.wasm");
-  if (!fs.existsSync(wasmPath)) {
-    wasmPath = path.resolve(process.cwd(), "..", "web", "wasm", "melon_core.wasm");
-  }
-  if (fs.existsSync(wasmPath)) {
-    const stat = fs.statSync(wasmPath);
-    console.log(`  [✔] WASM Core ABI:          melon_core.wasm (${Math.round(stat.size / 1024)} KB)`);
-  } else {
-    console.log(`  [✗] WASM Core ABI:          web/wasm/melon_core.wasm not found`);
-    issues++;
-  }
-
-  // 3. Local Hub Server
+  // 2. Shared local hub
   let health = null;
   try {
     health = await requestJson(`${hubUrl}/api/health`, { token: opts.token });
@@ -769,74 +758,40 @@ async function handleDoctor(opts) {
     );
   } catch (err) {
     console.log(`  [✗] Local Hub Server:       Offline at ${hubUrl} (${err.message})`);
-    console.log(`      ↳ Start the hub with:   node server/hub.mjs`);
+    console.log(`      ↳ Start the hub with:   npm start`);
     issues++;
   }
 
-  // 4. Token Check
-  const token = opts.token || findToken();
-  if (token) {
-    console.log(`  [✔] Hub Security Token:     Active (${token.slice(0, 4)}…${token.slice(-3)})`);
-  } else {
-    console.log(`  [!] Hub Security Token:     No .melon-token file detected`);
-    issues++;
-  }
-
-  // 5. Extension Clients
   if (health) {
-    const clients = health.extensionClients || 0;
-    if (clients > 0) {
-      console.log(`  [✔] Extension Bridge:       Connected (${clients} active client)`);
-    } else {
-      console.log(`  [!] Extension Bridge:       0 extension clients connected`);
-      console.log(`      ↳ Pair extension:       Open extension options & click '⚡ Auto-Pair with Hub'`);
-      issues++;
-    }
-  }
-
-  // 6. Bridged Tabs
-  if (health) {
+    let tabs = [];
     try {
-      const data = await requestJson(`${hubUrl}/api/tabs`, { token: opts.token });
-      const tabs = data.tabs || [];
-      if (tabs.length > 0) {
-        console.log(`  [✔] Bridged AI Tabs:        ${tabs.length} open tab${tabs.length > 1 ? "s" : ""}`);
-        for (const t of tabs) {
-          const ready = t.health?.fields?.composer?.ok ? "ready" : "attached";
-          console.log(
-            `      • [${ready}] ${t.title ? t.title.slice(0, 35) : "Untitled"} (${t.adapter || "auto"})`,
-          );
-        }
-      } else {
-        console.log(`  [!] Bridged AI Tabs:        0 open AI tabs detected`);
-        console.log(
-          `      ↳ Open tabs:            Open ChatGPT (https://chatgpt.com) or Claude (https://claude.ai)`,
-        );
-        issues++;
-      }
+      tabs = (await requestJson(`${hubUrl}/api/tabs`, { token: opts.token })).tabs || [];
     } catch (err) {
-      console.log(`  [!] Bridged AI Tabs:        Could not retrieve tabs (${err.message})`);
+      console.log(`  [!] Browser tabs:           Could not retrieve (${err.message})`);
     }
-  }
 
-  // 7. Worktree Isolation
-  if (health && health.worktreeRoot) {
-    console.log(`  [✔] Worktrees Root:         ${health.worktreeRoot}`);
-  }
-
-  // 8. Telemetry & Errors
-  if (health && health.telemetryErrors > 0) {
+    console.log(`  [i] MCP tools:               Available via stdio (npm run mcp)`);
     console.log(
-      `  [!] Telemetry & Errors:     ${health.telemetryErrors} captured issue(s) (run \`melon errors\` to inspect)`,
+      `  [${tabs.length ? "✔" : "·"}] Browser extension:       ${tabs.length ? `${tabs.length} bridged tab${tabs.length === 1 ? "" : "s"}` : "optional; pair the extension to use signed-in tabs"}`,
     );
-    issues++;
-  } else if (health) {
-    console.log(`  [✔] Telemetry & Errors:     Clean (0 active errors)`);
+    console.log(`  [${health.acp ? "✔" : "·"}] ACP agent:               ${health.acp ? "configured" : "optional; set ACP_CMD"}`);
+    console.log(`  [${health.agy ? "✔" : "·"}] agy stdio agent:         ${health.agy ? "configured" : "optional; set AGY_CMD"}`);
+    console.log(`  [${health.llm ? "✔" : "·"}] OpenAI-compatible model: ${health.llm ? "configured" : "optional; set LLM_URL and LLM_MODEL"}`);
+    if (health.opencodeUrl) {
+      console.log(`  [i] OpenCode endpoint:       ${health.opencodeUrl} (availability checked when a run starts)`);
+    }
+    console.log(`  [i] Tool approvals:          ${health.pendingToolRequests || 0} request(s) waiting for a human`);
+    console.log(`  [i] Worktree root:           ${health.worktreeRoot || "not configured"}`);
+    if (health.telemetryErrors > 0) {
+      console.log(
+        `  [!] Recent diagnostics:      ${health.telemetryErrors} issue(s); run \`melon errors\` for details`,
+      );
+    }
   }
 
   console.log("");
   if (issues === 0) {
-    console.log(`  🎉 All systems operational! Ready to run graphs, tournaments, or \`melon ask\`.\n`);
+    console.log(`  🎉 Hub reachable. The CLI works without the desktop app; connect an agent only when needed.\n`);
   } else {
     console.log(
       `  ⚠️  ${issues} item${issues > 1 ? "s" : ""} need attention. Follow the tips above to get 100% operational.\n`,
@@ -992,10 +947,11 @@ async function handleAbort(opts) {
 
 function printHelp() {
   console.log(`
-🍈 Melon CLI (v${VERSION}) - Reverse CLI-to-Web AI Oracle
+🍈 Melon CLI (v${VERSION}) — Local hub client (desktop app not required)
 
 USAGE:
-  melon do [options] "<task>"       Autonomous task runner: runs in web, executes commands & auto-heals
+  melon setup [options]             Check the hub and guide MCP, ACP, browser, and tool setup
+  melon do [options] "<task>"       Ask a bridged agent for a task plan and optionally run a command
   melon ask [options] "<prompt>"    Dispatch prompt to bridged browser tab & stream answer
   melon ask -e [options]            Re-extract latest response from active tab without prompting
   melon tabs [options]              List all active bridged browser tabs (ChatGPT, Claude, Gemini)
@@ -1003,7 +959,7 @@ USAGE:
   melon tasks [filter] [options]    List async tasks, status & partial checkpoints (alias: melon ps)
   melon resume <taskId> [options]   Gracefully resume or recover an interrupted task
   melon abort <taskId> [options]    Abort an in-flight background task
-  melon doctor [options]            Run self-healing diagnostic check on local setup & tabs
+  melon doctor [options]            Alias for setup; inspect hub and protocol readiness
   melon errors [options]            Inspect real-time telemetry, adapter errors & root causes
   melon status [options]            Show Melon Hub runtime health and connected clients
   melon export <runId> [options]    Export code artifacts harvested from a run
@@ -1022,7 +978,10 @@ OPTIONS:
   --token <token>           Authentication token (default: reads .melon-token)
 
 EXAMPLES:
-  # Autonomous runner: runs on tab, prompts to execute code, and auto-fixes failures!
+  # Check the shared hub and available agent protocols
+  melon setup
+
+  # Autonomous runner: asks a bridged agent for a task plan and can run a command
   melon do "Run the task test suite and fix any broken tests"
   melon do -y "Build the extension zip package"
   melon do -y --allow-untrusted-exec "Build the extension zip package"

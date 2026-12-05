@@ -9,10 +9,12 @@ Melon separates three concerns that are easy to conflate:
 3. **Policy** — which tabs are bound, what prompt is sent, and what the human sees.
    Owned by the canvas and the user.
 
-The core never knows what a model is. The extension never schedules. Run threads
-are in memory only; the team-chat view persists messages and agent identities in a
-local SQLite file (`.melon/messages.db`, mode `0600`), and an optional audit log
-stores run metadata only. There is no cloud database.
+The core never knows what a model is. The extension never schedules. The local hub
+is the protocol boundary: the desktop UI and CLI are independent clients, MCP
+exposes stdio tools, ACP connects local agents over stdio, and approved tool actions
+remain human-gated. Run threads are in memory only; the team-chat view persists
+messages and agent identities in local SQLite (`.melon/messages.db`, mode `0600`),
+and an optional audit log stores run metadata only. There is no cloud database.
 
 ## Component map
 
@@ -449,11 +451,11 @@ created.
 ### MCP server
 
 `server/mcp.mjs` is a dependency-free MCP stdio client and server. The server
-exposes `melon_health`, `melon_list_tabs`, `melon_search_messages`, and
-`melon_append_message`, mapping each tool to the hub HTTP API. `npm run mcp`
-starts it; `MELON_HUB_URL` selects the hub. The client performs the
-`initialize` / `tools/list` / `tools/call` handshake for local MCP servers. Both
-sides use stdio only.
+exposes `melon_health`, `melon_list_tabs`, `melon_list_agents`,
+`melon_search_messages`, and `melon_append_message`, mapping each tool to the hub
+HTTP API. `npm run mcp` starts it; `MELON_HUB_URL` selects the hub. The client
+performs the `initialize` / `tools/list` / `tools/call` handshake for local MCP
+servers. Both sides use stdio only.
 
 ### Approvals and worktrees
 

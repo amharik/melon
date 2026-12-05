@@ -81,6 +81,7 @@ test("cli argument parsing handles doctor command", () => {
   const docArgs = parseCliArgs(["doctor", "--hub", "http://127.0.0.1:8787"]);
   assert.equal(docArgs.command, "doctor");
   assert.equal(docArgs.hub, "http://127.0.0.1:8787");
+  assert.equal(parseCliArgs(["setup"]).command, "doctor");
 });
 
 test("cli parses melon do and melon decide with flags and commands", () => {

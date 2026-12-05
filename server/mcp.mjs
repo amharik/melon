@@ -1,9 +1,8 @@
 // Minimal Model Context Protocol (MCP) stdio client and server.
 //
 // The client spawns a local MCP server with piped stdio and performs the
-// initialize -> tools/list -> tools/call handshake. The server exposes a small
-// read-only view of the Melon hub so external agents can discover tabs and
-// search local messages without opening a new listening port.
+// initialize -> tools/list -> tools/call handshake. The server exposes bounded
+// discovery, search, and message tools over the local hub without opening a port.
 
 import { spawn } from "node:child_process";
 import readline from "node:readline";
@@ -21,6 +20,11 @@ export const MCP_TOOLS = [
   {
     name: "melon_list_tabs",
     description: "List browser tabs currently bridged by the Melon extension.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "melon_list_agents",
+    description: "Discover configured browser, ACP, agy, OpenCode, and OpenAI-compatible agents and their connection protocols.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -106,6 +110,58 @@ export function createMcpServer({
     try {
       if (name === "melon_health") return toolResult(await hubRequest("/api/health"));
       if (name === "melon_list_tabs") return toolResult(await hubRequest("/api/tabs"));
+      if (name === "melon_list_agents") {
+        const [health, tabData] = await Promise.all([
+          hubRequest("/api/health"),
+          hubRequest("/api/tabs"),
+        ]);
+        const agents = (tabData.tabs || []).map((tab) => ({
+          id: `tab:${tab.id}`,
+          name: tab.title || `${tab.adapter || "Browser"} tab`,
+          protocol: "browser-extension",
+          type: "extension",
+          tabId: tab.id,
+          adapter: tab.adapter || "auto",
+          status: tab.attached === false ? "idle" : "connected",
+          health: tab.health || null,
+        }));
+        if (health.acp) {
+          agents.push({ id: "acp", name: "ACP local agent", protocol: "acp", type: "acp", status: "configured" });
+        }
+        if (health.agy) {
+          agents.push({ id: "agy", name: "Agy stdio agent", protocol: "stdio", type: "agy", status: "configured" });
+        }
+        if (health.opencodeUrl) {
+          agents.push({
+            id: "opencode",
+            name: "OpenCode agent",
+            protocol: "http",
+            type: "opencode",
+            status: "configured",
+            endpoint: health.opencodeUrl,
+          });
+        }
+        if (health.llm) {
+          agents.push({
+            id: "llm",
+            name: "OpenAI-compatible model",
+            protocol: "http",
+            type: "llm",
+            status: "configured",
+          });
+        }
+        return toolResult({
+          agents,
+          protocols: {
+            browserExtension: agents.some((agent) => agent.type === "extension"),
+            acp: !!health.acp,
+            agy: !!health.agy,
+            opencode: !!health.opencodeUrl,
+            llm: !!health.llm,
+            mcp: true,
+          },
+        });
+      }
       if (name === "melon_search_messages") {
         const query = String(args.q || "").trim();
         if (!query) throw new Error("q is required");

@@ -120,18 +120,6 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
           <p class="hint">Real ChatGPT / Claude / Gemini / Mistral tabs bridged via MV3 extension. <strong>Shot</strong> pastes a confirmed screenshot.</p>
         </section>
 
-        <!-- Tool Approvals (Security gate) -->
-        <section class="block">
-          <div class="block-head">
-            <h2>Approvals</h2>
-            <span class="count" id="approval-count">0</span>
-          </div>
-          <div class="list" id="approval-list">
-            <p class="empty">No pending tool requests. Approved commands run only in worktrees.</p>
-          </div>
-          <p class="hint">Web agents propose commands. Nothing executes without your explicit click.</p>
-        </section>
-
         <!-- Collapsible Drawer: Node Palette -->
         <details class="drawer" open>
           <summary>
@@ -261,7 +249,7 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
 
           <div class="slack-apps-section">
             <div class="slack-section-head">
-              <span>APPS &amp; BOTS</span>
+              <span>LOCAL AGENTS</span>
             </div>
             <ul class="slack-nav-list" id="slack-apps-list">
               <!-- Dynamically populated with Opencode, Agy, LLM -->
@@ -270,9 +258,16 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
 
           <div class="slack-integrations-section">
             <div class="slack-section-head">
-              <span>INTEGRATIONS &amp; LABS</span>
+              <span>PROTOCOLS &amp; TOOLS</span>
             </div>
             <ul class="slack-nav-list" id="slack-integrations-list">
+              <li class="slack-nav-item" id="nav-item-protocols" data-type="protocols">
+                <span style="font-size:14px; margin-right:4px;">🔌</span> MCP &amp; ACP setup
+              </li>
+              <li class="slack-nav-item" id="nav-item-tools" data-type="tools">
+                <span style="font-size:14px; margin-right:4px;">🛠️</span> Tool approvals
+                <span class="count" id="tool-approval-nav-count">0</span>
+              </li>
               <li class="slack-nav-item" id="nav-item-experiments" data-type="experiments">
                 <span style="font-size:14px; margin-right:4px;">🧪</span> Experiments &amp; Labs
               </li>
@@ -752,9 +747,9 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
             <label for="contact-type">Agent Type</label>
             <select id="contact-type">
               <option value="web">🌐 AI Web Agent (ChatGPT, Claude, Gemini, DeepSeek)</option>
-              <option value="opencode">💻 CLI Agent: Opencode (http://127.0.0.1:4096)</option>
-              <option value="agy">🚀 CLI Agent: Agy CLI (stream-json)</option>
-              <option value="acp">🛰️ Agent Client Protocol: Local ACP subprocess</option>
+              <option value="opencode">OpenCode HTTP agent</option>
+              <option value="agy">Agy stdio agent</option>
+              <option value="acp">ACP local agent (stdio)</option>
               <option value="llm">🔮 Custom LLM Endpoint (OpenAI-compatible)</option>
               <option value="tab">📑 Connected Browser Tab (Extension)</option>
             </select>
@@ -853,54 +848,81 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
       </div>
     </div>
 
-    <!-- Getting Started / Onboarding Wizard Modal Dialog -->
+    <!-- Human-gated tool request inbox -->
+    <div class="modal-backdrop" id="modal-tools" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-tools-title">
+        <div class="modal-head">
+          <div>
+            <h3 id="modal-tools-title">Tool approvals</h3>
+            <p class="modal-sub">Review each proposed action. Nothing runs until you approve it.</p>
+          </div>
+          <button type="button" class="tiny ghost btn-close-modal" id="btn-close-tools">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="block-head">
+            <span>Pending requests</span>
+            <span class="count" id="approval-count">0</span>
+          </div>
+          <div class="list" id="approval-list">
+            <p class="empty">No pending tool requests.</p>
+          </div>
+          <p class="hint">Agent output is untrusted. Approved commands run in the configured worktree; sandboxing depends on hub configuration.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Getting Started / Protocol Setup -->
     <div class="modal-backdrop" id="modal-onboarding" hidden>
       <div class="modal-card modal-onboarding-card" role="dialog" aria-modal="true" aria-labelledby="modal-onboarding-title">
         <div class="modal-head">
           <div>
-            <h3 id="modal-onboarding-title">🍈 Welcome to Melon: 30-Second Setup</h3>
-            <p class="modal-sub">Turn your open browser tabs into an autonomous multi-agent office.</p>
+            <h3 id="modal-onboarding-title">🍈 Start with protocols, add agents when ready</h3>
+            <p class="modal-sub">The desktop app and CLI are independent clients. MCP exposes tools; ACP connects local agents; browser tabs are optional.</p>
           </div>
           <button type="button" class="tiny ghost btn-close-modal" id="btn-close-onboarding">✕</button>
         </div>
         <div class="modal-body onboarding-steps">
-          <!-- Step 1: Extension Bridge -->
           <div class="onboarding-step" id="onboard-step-1">
             <div class="step-num">1</div>
             <div class="step-content">
-              <h4>Browser Extension Bridge</h4>
-              <p>The bridge types and reads responses from your authenticated chat tabs without API keys.</p>
-              <div class="step-status" id="onboard-ext-status">
-                <span class="badge" id="badge-ext-status">Checking extension...</span>
-                <button type="button" class="tiny primary" id="btn-onboard-pair">⚡ Auto-Pair Extension</button>
+              <h4>Connect the local hub and an agent</h4>
+              <p>Melon routes work through one local hub. Use an ACP agent or model endpoint directly, or install the extension from <code>extension/</code> and grant access to selected chat tabs.</p>
+              <div class="step-status">
+                <span class="badge" id="badge-hub-status">Checking hub...</span>
+                <span class="badge" id="badge-ext-status">Checking browser bridge...</span>
+                <button type="button" class="tiny primary" id="btn-onboard-pair">Copy browser pairing token</button>
               </div>
+              <div class="step-buttons">
+                <button type="button" class="tiny ghost" id="btn-launch-chatgpt">Open ChatGPT</button>
+                <button type="button" class="tiny ghost" id="btn-launch-claude">Open Claude</button>
+                <button type="button" class="tiny ghost" id="btn-launch-gemini">Open Gemini</button>
+              </div>
+              <div class="detected-tabs-summary" id="onboard-detected-tabs">Checking available agents...</div>
             </div>
           </div>
 
-          <!-- Step 2: Open AI Tabs -->
           <div class="onboarding-step" id="onboard-step-2">
             <div class="step-num">2</div>
             <div class="step-content">
-              <h4>Open Your Frontier Chat Tabs</h4>
-              <p>Keep your favorite models open in separate tabs. Melon detects them in real time:</p>
+              <h4>Use MCP tools or an ACP agent</h4>
+              <p>MCP is a local stdio tool server for MCP clients. ACP runs a configured local agent through the hub; neither protocol requires the desktop app.</p>
               <div class="step-buttons">
-                <button type="button" class="tiny ghost" id="btn-launch-chatgpt">🌐 Open ChatGPT</button>
-                <button type="button" class="tiny ghost" id="btn-launch-claude">🌐 Open Claude</button>
-                <button type="button" class="tiny ghost" id="btn-launch-gemini">🌐 Open Gemini</button>
+                <button type="button" class="tiny ghost" id="btn-onboard-copy-mcp">Copy MCP launch command</button>
+                <button type="button" class="tiny ghost" id="btn-onboard-copy-acp">Copy ACP example</button>
               </div>
-              <div class="detected-tabs-summary" id="onboard-detected-tabs">No AI tabs detected yet.</div>
+              <small class="form-hint">MCP: <code>node server/mcp-server.mjs</code> from the Melon folder. ACP: set <code>ACP_CMD</code> (and optional <code>ACP_ARGS</code>) before starting the hub.</small>
             </div>
           </div>
 
-          <!-- Step 3: Run First Speculative Tournament -->
           <div class="onboarding-step" id="onboard-step-3">
             <div class="step-num">3</div>
             <div class="step-content">
-              <h4>Launch Your First Multi-Model Tournament</h4>
-              <p>Race ChatGPT, Claude, and Gemini on the same prompt and pick the winner.</p>
+              <h4>Keep tool execution under your control</h4>
+              <p>Tool requests wait for your approval. Review the command and working directory; agent output is untrusted and sandboxing is configured separately.</p>
               <div class="step-action">
-                <button type="button" class="primary" id="btn-onboard-launch-tourney">🏆 Open Speculative Tournament</button>
-                <button type="button" class="ghost" id="btn-onboard-dismiss">Enter Canvas</button>
+                <button type="button" class="tiny ghost" id="btn-onboard-tools">Review tool approvals</button>
+                <button type="button" class="primary" id="btn-onboard-launch-tourney">Try a sample comparison</button>
+                <button type="button" class="ghost" id="btn-onboard-dismiss">Open workspace</button>
               </div>
             </div>
           </div>

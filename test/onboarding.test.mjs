@@ -20,6 +20,12 @@ test("onboarding modal and quick-start actions are exposed in DOM and app", asyn
     "btn-smart-bind",
     "btn-smart-bind-top",
     "btn-getting-started",
+    "nav-item-protocols",
+    "nav-item-tools",
+    "modal-tools",
+    "btn-onboard-copy-mcp",
+    "btn-onboard-copy-acp",
+    "btn-onboard-tools",
   ];
 
   for (const id of requiredIds) {
@@ -31,6 +37,8 @@ test("onboarding modal and quick-start actions are exposed in DOM and app", asyn
   assert.match(app, /function setupOnboarding/);
   assert.match(app, /function openOnboarding/);
   assert.match(app, /function updateOnboardingView/);
+  assert.match(app, /The local hub is offline/);
+  assert.match(app, /MCP server command/);
 });
 
 test("smart-bind tab matching algorithm pairs nodes to matching tabs", () => {

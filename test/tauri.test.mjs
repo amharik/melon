@@ -14,7 +14,6 @@ import {
   closeAgentWindow,
   getAgentMessage,
   clearAgentMessage,
-  runCliAgent,
   buildAuthCheckScript,
   buildPromptInjectionScript,
   buildResponseExtractScript,
@@ -40,7 +39,6 @@ test("Tauri desktop bridge detects Tauri 2.0 environment and invokes commands", 
         if (cmd === "spawn_agent_window") return true;
         if (cmd === "toggle_agent_window") return true;
         if (cmd === "eval_agent_script") return true;
-        if (cmd === "run_cli_agent") return true;
         return null;
       },
     },
@@ -85,82 +83,6 @@ test("Tauri desktop bridge detects Tauri 2.0 environment and invokes commands", 
   }
 });
 
-test("Tauri desktop bridge handles CLI agent streaming output and events", async () => {
-  let registeredListener = null;
-  const calls = [];
-
-  const fakeTauri = {
-    core: {
-      invoke: async (cmd, args) => {
-        calls.push({ cmd, args });
-        return true;
-      },
-    },
-    event: {
-      listen: async (eventName, callback) => {
-        if (eventName === "cli-output") {
-          registeredListener = callback;
-        }
-        return () => {};
-      },
-    },
-  };
-
-  globalThis.window = { __TAURI__: fakeTauri };
-
-  try {
-    const chunks = [];
-    let completed = false;
-
-    const runPromise = runCliAgent(
-      {
-        runId: "run_123",
-        agentName: "Agy Worker",
-        command: "agy",
-        args: ["run"],
-        prompt: "Review the system boundaries",
-      },
-      {
-        onChunk: (chunk) => chunks.push(chunk),
-        onDone: () => {
-          completed = true;
-        },
-        onError: () => {},
-      },
-    );
-
-    const started = await runPromise;
-    assert.equal(started, true);
-    assert.ok(registeredListener, "listener should be registered");
-
-    // Simulate stdout stream events
-    registeredListener({
-      payload: {
-        run_id: "run_123",
-        agent_name: "Agy Worker",
-        chunk: "Starting review...\n",
-        is_done: false,
-        is_error: false,
-      },
-    });
-
-    registeredListener({
-      payload: {
-        run_id: "run_123",
-        agent_name: "Agy Worker",
-        chunk: "Review complete.\n",
-        is_done: true,
-        is_error: false,
-      },
-    });
-
-    assert.deepEqual(chunks, ["Starting review...\n", "Review complete.\n"]);
-    assert.equal(completed, true);
-  } finally {
-    delete globalThis.window;
-  }
-});
-
 test("src-tauri configuration and Rust backend are structurally valid", () => {
   const tauriConfPath = path.resolve("src-tauri/tauri.conf.json");
   assert.ok(fs.existsSync(tauriConfPath), "tauri.conf.json should exist");
@@ -180,7 +102,7 @@ test("src-tauri configuration and Rust backend are structurally valid", () => {
   assert.ok(libRs.includes("spawn_agent_window"));
   assert.ok(libRs.includes("toggle_agent_window"));
   assert.ok(libRs.includes("eval_agent_script"));
-  assert.ok(libRs.includes("run_cli_agent"));
+  assert.doesNotMatch(libRs, /run_cli_agent|CliRunRequest|CliChunkEvent/);
   assert.ok(libRs.includes("get_agent_window_title"));
   assert.ok(libRs.includes("is_agent_window_open"));
   assert.ok(libRs.includes("close_agent_window"));

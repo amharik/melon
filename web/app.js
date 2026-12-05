@@ -1691,6 +1691,18 @@ function getSlackContacts() {
     desc: agyMeta.persona,
   });
 
+  if (hub.acp) {
+    const acpMeta = getAgentMeta("protocol_acp", "acp", "ACP Local Agent");
+    contacts.push({
+      ...acpMeta,
+      type: "acp",
+      adapter: "acp",
+      status: "online",
+      tag: "ACP",
+      desc: "Local agent connected through Agent Client Protocol over stdio.",
+    });
+  }
+
   const llmMeta = getAgentMeta("cli_llm", "llm", "Local LLM");
   contacts.push({
     ...llmMeta,
@@ -3213,7 +3225,14 @@ function hubTargetForAgent(agentTarget = {}) {
   if (["agy", "opencode", "llm", "acp"].includes(agentTarget.type)) {
     return { type: agentTarget.type };
   }
-  throw new Error("This agent has no hub-compatible adapter. Bind a browser tab or configure agy/opencode.");
+  throw new Error("This agent has no hub-compatible adapter. Bind a browser tab or configure an ACP, agy, OpenCode, or LLM agent.");
+}
+
+function isHubProtocolAgent(agentTarget = {}) {
+  const type = String(agentTarget.type || "").toLowerCase();
+  const adapter = String(agentTarget.adapter || "").toLowerCase();
+  const hubTypes = ["agy", "opencode", "llm", "acp"];
+  return type === "cli" || hubTypes.includes(type) || hubTypes.includes(adapter);
 }
 
 function dispatchHubTurn(agentTarget, promptText, runId, { onChunk, timeoutMs = 180000 } = {}) {
@@ -3317,11 +3336,7 @@ function dispatchHubTurn(agentTarget, promptText, runId, { onChunk, timeoutMs = 
 }
 
 async function dispatchTurnToAgent(agentTarget, promptText, runId) {
-  if (
-    agentTarget.type === "cli" ||
-    agentTarget.adapter === "opencode" ||
-    agentTarget.adapter === "agy"
-  ) {
+  if (isHubProtocolAgent(agentTarget)) {
     return dispatchHubTurn(agentTarget, promptText, runId);
   }
 
@@ -3803,11 +3818,7 @@ async function sendSlackMessage() {
     },
   });
 
-  if (
-    agentTarget.type === "cli" ||
-    agentTarget.adapter === "opencode" ||
-    agentTarget.adapter === "agy"
-  ) {
+  if (isHubProtocolAgent(agentTarget)) {
     const runner = slackChatRunners.get(runId);
     if (runner) runner.hubManaged = true;
     dispatchHubTurn(agentTarget, effectivePrompt, runId, {
@@ -7024,10 +7035,12 @@ function updateStatus() {
 function renderToolRequests() {
   const list = $("#approval-list");
   const count = $("#approval-count");
+  const navCount = $("#tool-approval-nav-count");
   const pending = [...toolRequests.values()]
     .filter((request) => request.status === "pending")
     .sort((a, b) => a.createdAt - b.createdAt);
   if (count) count.textContent = String(pending.length);
+  if (navCount) navCount.textContent = String(pending.length);
   if (!list) return;
   if (!pending.length) {
     list.innerHTML = `<p class="empty">No tool requests. Approved commands run only inside the worktree root.</p>`;
@@ -7274,6 +7287,7 @@ async function refreshHub() {
     hub.resumableTasks = health.resumableTasks || 0;
     updateTaskIndicator(hub.activeTasks, hub.resumableTasks);
     updateExtTabs(tabs.tabs || []);
+    updateOnboardingView();
     if (Array.isArray(tools.requests)) {
       toolRequests.clear();
       for (const request of tools.requests) toolRequests.set(request.id, request);
@@ -7499,10 +7513,12 @@ function setupUi() {
     const tapModal = $("#modal-tap");
     const tourneyModal = $("#modal-tournament");
     const onboardModal = $("#modal-onboarding");
+    const toolsModal = $("#modal-tools");
     if (hireModal) hireModal.hidden = true;
     if (tapModal) tapModal.hidden = true;
     if (tourneyModal) tourneyModal.hidden = true;
     if (onboardModal) onboardModal.hidden = true;
+    if (toolsModal) toolsModal.hidden = true;
   };
   $("#btn-close-hire")?.addEventListener("click", closeModals);
   $("#btn-cancel-hire")?.addEventListener("click", closeModals);
@@ -7946,30 +7962,40 @@ function openOnboarding() {
 }
 
 function updateOnboardingView() {
+  const badgeHub = $("#badge-hub-status");
   const badgeExt = $("#badge-ext-status");
   const btnPair = $("#btn-onboard-pair");
   const tabsSummary = $("#onboard-detected-tabs");
+  if (!tabsSummary) return;
 
-  if (!badgeExt || !tabsSummary) return;
-
-  if (extTabs.size > 0 || hub.online) {
-    badgeExt.textContent = "Extension Connected ✔";
-    badgeExt.className = "badge good";
-    if (btnPair) btnPair.hidden = true;
-  } else {
-    badgeExt.textContent = "Extension Not Connected";
-    badgeExt.className = "badge bad";
-    if (btnPair) btnPair.hidden = false;
+  if (badgeHub) {
+    badgeHub.textContent = hub.online ? "Local hub connected" : "Local hub offline · start npm start";
+    badgeHub.className = hub.online ? "badge good" : "badge bad";
   }
 
-  const supported = [...extTabs.values()].filter((t) => t.supported !== false && t.adapter);
-  if (supported.length > 0) {
-    tabsSummary.textContent = `✔ ${supported.length} AI tab${supported.length > 1 ? "s" : ""} detected: ${supported.map((t) => `${t.adapter} (${t.title.slice(0, 22)})`).join(", ")}`;
-    tabsSummary.style.color = "#34d399";
-  } else {
-    tabsSummary.textContent = "No supported AI tabs detected yet. Click a button above to open one.";
-    tabsSummary.style.color = "var(--text-muted)";
+  const supported = [...extTabs.values()].filter((tab) => tab.supported !== false && tab.adapter);
+  if (badgeExt) {
+    badgeExt.textContent = supported.length
+      ? `Browser bridge · ${supported.length} tab${supported.length === 1 ? "" : "s"}`
+      : "Browser bridge · optional";
+    badgeExt.className = supported.length ? "badge good" : "badge";
   }
+  if (btnPair) {
+    btnPair.disabled = !hub.online;
+    btnPair.hidden = supported.length > 0;
+  }
+
+  const agents = [];
+  if (supported.length) agents.push(`${supported.length} browser tab${supported.length === 1 ? "" : "s"}`);
+  if (hub.acp) agents.push("ACP agent configured");
+  if (hub.agy) agents.push("agy agent configured");
+  if (hub.llm) agents.push("OpenAI-compatible model configured");
+  tabsSummary.textContent = agents.length
+    ? `Available: ${agents.join(" · ")}`
+    : hub.online
+      ? "No agents configured yet. Add ACP, agy or model settings, or pair the browser extension."
+      : "Start the local hub with npm start. Browser tabs, ACP, MCP clients and the CLI connect through it.";
+  tabsSummary.style.color = agents.length ? "#34d399" : "var(--text-muted)";
 }
 
 function setupOnboarding() {
@@ -7981,30 +8007,58 @@ function setupOnboarding() {
   const btnLaunchClaude = $("#btn-launch-claude");
   const btnLaunchGemini = $("#btn-launch-gemini");
   const btnLaunchTourney = $("#btn-onboard-launch-tourney");
+  const toolsModal = $("#modal-tools");
 
   const close = () => {
     if (modal) modal.hidden = true;
     localStorage.setItem("melon.visited", "true");
   };
+  const showToolApprovals = () => {
+    if (toolsModal) toolsModal.hidden = false;
+    renderToolRequests();
+  };
+  const copySetupText = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${label} copied. Review it before running.`);
+    } catch {
+      toast("Clipboard access is unavailable. Copy the command from the setup instructions instead.", true);
+    }
+  };
 
   btnClose?.addEventListener("click", close);
   btnDismiss?.addEventListener("click", close);
+  $("#btn-close-tools")?.addEventListener("click", () => {
+    if (toolsModal) toolsModal.hidden = true;
+  });
+  $("#nav-item-protocols")?.addEventListener("click", openOnboarding);
+  $("#nav-item-tools")?.addEventListener("click", showToolApprovals);
+  $("#btn-onboard-tools")?.addEventListener("click", showToolApprovals);
+  $("#btn-onboard-copy-mcp")?.addEventListener("click", () =>
+    copySetupText("node server/mcp-server.mjs", "MCP server command"),
+  );
+  $("#btn-onboard-copy-acp")?.addEventListener("click", () =>
+    copySetupText('ACP_CMD=gemini ACP_ARGS="--experimental-acp" npm start', "ACP example"),
+  );
 
   btnLaunchChatGPT?.addEventListener("click", () => window.open("https://chatgpt.com", "_blank"));
   btnLaunchClaude?.addEventListener("click", () => window.open("https://claude.ai", "_blank"));
   btnLaunchGemini?.addEventListener("click", () => window.open("https://gemini.google.com", "_blank"));
 
   btnPair?.addEventListener("click", async () => {
+    if (!hub.online) {
+      toast("The local hub is offline. Start it with npm start, then copy the pairing token.", true);
+      return;
+    }
     try {
       const res = await fetch("/api/pairing-token");
       const data = await res.json();
-      if (data.ok && data.token) {
-        navigator.clipboard.writeText(data.token).catch(() => {});
-        toast(
-          "Token copied to clipboard! Open chrome-extension options to paste, or click Auto-Pair in options.",
-        );
-      }
-    } catch {}
+      if (!res.ok || !data.ok || !data.token) throw new Error(data.error || `Hub returned ${res.status}`);
+      await navigator.clipboard.writeText(data.token);
+      toast("Pairing token copied. Paste it in the Melon extension options and grant the requested tab access.");
+    } catch (error) {
+      toast(`Could not copy the extension token: ${error.message}`, true);
+    }
   });
 
   btnLaunchTourney?.addEventListener("click", () => {

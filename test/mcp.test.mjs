@@ -48,6 +48,7 @@ test("MCP server maps tools onto hub HTTP endpoints", async () => {
 
   const list = await server.handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.ok(list.result.tools.some((tool) => tool.name === "melon_search_messages"));
+  assert.ok(list.result.tools.some((tool) => tool.name === "melon_list_agents"));
 
   const search = await server.handle({
     jsonrpc: "2.0",
@@ -105,4 +106,53 @@ test("MCP stdio server replies to JSON-RPC lines", async () => {
   input.end();
   output.end();
   errors.end();
+});
+
+test("MCP agent discovery reports configured agent protocols", async () => {
+  const server = createMcpServer({
+    hubUrl: "http://127.0.0.1:8787",
+    fetchImpl: async (url) => {
+      if (url.endsWith("/api/health")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              acp: true,
+              agy: false,
+              opencodeUrl: "http://127.0.0.1:4096",
+              llm: true,
+            }),
+        };
+      }
+      if (url.endsWith("/api/tabs")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              tabs: [{ id: 42, title: "ChatGPT", adapter: "chatgpt", attached: true }],
+            }),
+        };
+      }
+      throw new Error(`Unexpected hub request: ${url}`);
+    },
+  });
+  const response = await server.handle({
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: { name: "melon_list_agents", arguments: {} },
+  });
+  const result = JSON.parse(response.result.content[0].text);
+  assert.deepEqual(result.agents.map((agent) => agent.type), ["extension", "acp", "opencode", "llm"]);
+  assert.equal(result.agents[2].endpoint, "http://127.0.0.1:4096");
+  assert.deepEqual(result.protocols, {
+    browserExtension: true,
+    acp: true,
+    agy: false,
+    opencode: true,
+    llm: true,
+    mcp: true,
+  });
 });
