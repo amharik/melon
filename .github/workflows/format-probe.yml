@@ -1,0 +1,29 @@
+name: Format probe (temporary)
+
+on:
+  push:
+    branches: [dev]
+    paths: [".github/workflows/format-probe.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Apply formatter and print what it changed
+        run: |
+          npx biome format --write . || true
+          echo "=== PATCH (no context) ==="
+          git --no-pager diff --no-color -U0 || true
+          echo "=== STAT ==="
+          git --no-pager diff --no-color --stat || true
