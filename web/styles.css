@@ -4285,6 +4285,124 @@ details.drawer .drawer-content {
   margin: 0 0 24px 0;
 }
 
+/* ------------------------------------------------------------- Review Docs Library */
+
+.docs-viewer {
+  display: flex;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.docs-list {
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.docs-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.docs-list-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.docs-list-item.active {
+  background: var(--bg-hover);
+  border-color: var(--accent-primary, #6366f1);
+  color: var(--text-primary);
+}
+
+.docs-list-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.docs-list-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.docs-article {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.docs-article-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.docs-article-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.docs-article-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.docs-article-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.docs-article-body .md-body {
+  max-width: 900px;
+}
+
+.docs-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0;
+  padding: 6px;
+}
+
+.docs-empty.bad {
+  color: #e07a6a;
+}
+
 /* ------------------------------------------------------------- Persistent URLs in Agent Profile */
 
 .profile-urls-section {

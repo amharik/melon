@@ -32,6 +32,7 @@ import { createTracer } from "./trace.mjs";
 import { readBlackboard, getChannelBlackboard, updateChannelBlackboard } from "./blackboard.mjs";
 import { createMessageStore } from "./messages.mjs";
 import { createCoworkHarness } from "./cowork.mjs";
+import { createDocIndex } from "./docs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -93,6 +94,8 @@ const messageStore = createMessageStore({ dbPath: MESSAGES_DB });
 const agy = createAgyRunner({ cmd: AGY_CMD, args: AGY_ARGS, inputFormat: AGY_INPUT_FORMAT });
 const acp = createAcpClient({ command: ACP_CMD, args: ACP_ARGS });
 const worktrees = createWorktreeManager({ root: WORKTREE_ROOT, repo: ROOT });
+const DOCS_DIR = process.env.MELON_DOCS_DIR ? path.resolve(process.env.MELON_DOCS_DIR) : path.join(ROOT, "docs");
+const docs = createDocIndex({ root: DOCS_DIR });
 const cowork = createCoworkHarness({
   worktrees,
   runner: agy,
@@ -1690,6 +1693,17 @@ async function handleApi(req, res, url) {
     }
     const result = await decideToolRequest(decodeURIComponent(decisionMatch[1]), body.decision, body.command);
     return json(res, result.status || (result.ok ? 200 : 400), result);
+  }
+
+  if (pathname === "/api/docs" && req.method === "GET") {
+    return json(res, 200, { ok: true, root: DOCS_DIR, docs: docs.list() });
+  }
+
+  const docMatch = pathname.match(/^\/api\/docs\/([^/]+)$/);
+  if (docMatch && req.method === "GET") {
+    const doc = docs.read(decodeURIComponent(docMatch[1]));
+    if (!doc) return json(res, 404, { ok: false, error: "doc not found" });
+    return json(res, 200, { ok: true, doc });
   }
 
   if (pathname === "/api/blackboard" && req.method === "GET") {

@@ -183,6 +183,10 @@ let extSignature = "";
 let planProposal = null;
 let planBusy = false;
 let planRequestSeq = 0;
+let docsIndex = [];
+let docsActive = null;
+let docsListError = null;
+let docsRequestSeq = 0;
 
 const nodeEls = new Map();
 const pendingFlush = new Set();
@@ -1910,6 +1914,16 @@ function renderSlackHeader() {
     };
   }
 
+  const btnOpenDocs = $("#btn-chat-open-docs");
+  if (btnOpenDocs) {
+    btnOpenDocs.hidden = false;
+    btnOpenDocs.onclick = () => {
+      const more = $("#chat-more-dropdown");
+      if (more) more.hidden = true;
+      selectExperimentsView("docs");
+    };
+  }
+
   const btnAuth = $("#btn-chat-authorize");
   const contact = currentChatTarget.contact;
   const isWebAgent =
@@ -2013,7 +2027,10 @@ async function loadSlackMessages(targetType, targetId) {
             avatar: "🍈",
             tag: "BOT",
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            text: `Welcome to **#${targetId}**! You can chat with all connected agents, or type \`@chatgpt\`, \`@gemini\`, \`@claude\`, \`@opencode\` to direct questions.`,
+            text:
+              targetId === "architecture"
+                ? `Welcome to **#${targetId}**! You can chat with all connected agents, or type \`@chatgpt\`, \`@gemini\`, \`@claude\`, \`@opencode\` to direct questions.\n\n📐 **Design docs & reviews** are readable in \`••• → Design docs & reviews\` above, including \`ARCHITECTURE-REVIEW.md\`.`
+                : `Welcome to **#${targetId}**! You can chat with all connected agents, or type \`@chatgpt\`, \`@gemini\`, \`@claude\`, \`@opencode\` to direct questions.`,
             isUser: false,
           }
         : {
@@ -2829,7 +2846,118 @@ function switchExperimentTab(tabName) {
     renderOfficeInExperimentPanel();
   } else if (tabName === "canvas") {
     renderCanvasInExperimentPanel();
+  } else if (tabName === "docs") {
+    void renderDocsPanel();
   }
+}
+
+function formatDocSize(bytes) {
+  const value = Number(bytes) || 0;
+  return value >= 1024 ? `${Math.round(value / 1024)} KB` : `${value} B`;
+}
+
+function renderDocsList() {
+  const list = $("#docs-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (docsListError) {
+    const error = document.createElement("p");
+    error.className = "docs-empty bad";
+    error.textContent = docsListError;
+    list.appendChild(error);
+    return;
+  }
+  if (!docsIndex.length) {
+    const empty = document.createElement("p");
+    empty.className = "docs-empty";
+    empty.textContent = hub.online ? "No Markdown documents in docs/." : "Hub offline.";
+    list.appendChild(empty);
+    return;
+  }
+  for (const doc of docsIndex) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "docs-list-item";
+    item.dataset.docName = doc.name;
+    if (docsActive === doc.name) item.classList.add("active");
+    const title = document.createElement("span");
+    title.className = "docs-list-title";
+    title.textContent = doc.title;
+    const meta = document.createElement("span");
+    meta.className = "docs-list-meta";
+    meta.textContent = `${doc.name} · ${formatDocSize(doc.bytes)}`;
+    item.append(title, meta);
+    item.addEventListener("click", () => void openDoc(doc.name));
+    list.appendChild(item);
+  }
+}
+
+async function loadDocsIndex({ preserveSelection = true } = {}) {
+  docsListError = null;
+  renderDocsList();
+  if (!hub.online) {
+    docsListError = "Start the local hub (npm start) to read docs/.";
+    renderDocsList();
+    return;
+  }
+  try {
+    const response = await fetch("/api/docs");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      docsListError = data.error || `hub returned ${response.status}`;
+      renderDocsList();
+      return;
+    }
+    docsIndex = Array.isArray(data.docs) ? data.docs : [];
+  } catch (err) {
+    docsListError = String(err?.message || err);
+  }
+  if (!preserveSelection || (docsActive && !docsIndex.some((doc) => doc.name === docsActive))) {
+    docsActive = null;
+  }
+  renderDocsList();
+}
+
+async function openDoc(name) {
+  const article = $("#docs-article-body");
+  const titleEl = $("#docs-article-title");
+  const metaEl = $("#docs-article-meta");
+  const copyBtn = $("#btn-docs-copy");
+  if (!article || !titleEl) return;
+  const entry = docsIndex.find((doc) => doc.name === name);
+  const token = ++docsRequestSeq;
+  docsActive = name;
+  renderDocsList();
+  titleEl.textContent = entry?.title || name;
+  if (metaEl) metaEl.textContent = entry ? `${entry.name} · ${formatDocSize(entry.bytes)}` : name;
+  article.innerHTML = '<p class="docs-empty">Loading…</p>';
+  try {
+    const response = await fetch(`/api/docs/${encodeURIComponent(name)}`);
+    const data = await response.json().catch(() => ({}));
+    if (token !== docsRequestSeq) return;
+    if (!response.ok || !data.ok || !data.doc) {
+      article.innerHTML = `<p class="docs-empty bad">${esc(data.error || `hub returned ${response.status}`)}</p>`;
+      if (copyBtn) copyBtn.hidden = true;
+      return;
+    }
+    titleEl.textContent = data.doc.title || name;
+    article.innerHTML = renderMarkdown(data.doc.text);
+    if (copyBtn) copyBtn.hidden = false;
+    article.scrollTop = 0;
+    void renderAllPendingDiagrams(article);
+  } catch (err) {
+    if (token !== docsRequestSeq) return;
+    article.innerHTML = `<p class="docs-empty bad">${esc(err?.message || err)}</p>`;
+    if (copyBtn) copyBtn.hidden = true;
+  }
+}
+
+async function renderDocsPanel() {
+  const list = $("#docs-list");
+  if (!list) return;
+  if (!docsIndex.length && !docsListError) await loadDocsIndex();
+  else renderDocsList();
+  if (!docsActive && docsIndex.length) await openDoc(docsIndex[0].name);
 }
 
 function renderOfficeInExperimentPanel() {
@@ -4788,6 +4916,25 @@ function setupExperimentsNavigation() {
   });
   $("#btn-exp-open-guide")?.addEventListener("click", () => {
     openOnboarding();
+  });
+
+  $("#btn-docs-refresh")?.addEventListener("click", () => {
+    void loadDocsIndex();
+  });
+  $("#btn-docs-copy")?.addEventListener("click", async () => {
+    if (!docsActive) return;
+    const response = await fetch(`/api/docs/${encodeURIComponent(docsActive)}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || !data.doc) {
+      toast(data.error || "could not read the document", true);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(data.doc.text);
+      toast(`Copied ${data.doc.name}`);
+    } catch {
+      toast("Clipboard is unavailable in this context", true);
+    }
   });
 }
 

@@ -307,6 +307,7 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
                 <div id="chat-more-dropdown" class="menu-dropdown" hidden style="right:0; left:auto; min-width:210px;">
                   <button type="button" id="btn-channel-start-debate">⚡ Autonomous Debate</button>
                   <button type="button" id="btn-toggle-blackboard">📋 Channel Blackboard</button>
+                  <button type="button" id="btn-chat-open-docs">📐 Design docs &amp; reviews</button>
                   <button type="button" id="btn-chat-toggle-profile">ℹ️ Agent Persona / Details</button>
                   <button type="button" id="btn-chat-sync-war">⚡ War-Room Consensus</button>
                   <button type="button" id="btn-chat-toggle-webview">🖥️ Open Live Window</button>
@@ -402,6 +403,7 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
               <button type="button" class="exp-tab-btn" data-exp-tab="canvas" aria-pressed="false">🕸️ Node Canvas</button>
               <button type="button" class="exp-tab-btn" data-exp-tab="tournament" aria-pressed="false">🏆 Tournaments</button>
               <button type="button" class="exp-tab-btn" data-exp-tab="tasks" aria-pressed="false">⚡ Tasks &amp; Recovery</button>
+              <button type="button" class="exp-tab-btn" data-exp-tab="docs" aria-pressed="false">📐 Review Docs</button>
               <button type="button" class="exp-tab-btn" data-exp-tab="guide" aria-pressed="false">📖 Onboarding Guide</button>
             </div>
           </header>
@@ -432,6 +434,34 @@ We are exploring a lightweight runtime that lets AI agents living in separate br
                 <h3>Async Task Management &amp; Recovery</h3>
                 <p>Monitor long-running tasks, capture telemetry checkpoints, resume partial jobs gracefully, and recover from network disconnects or browser reboots.</p>
                 <button type="button" class="primary" id="btn-exp-open-tasks">Open Async Task Monitor</button>
+              </div>
+            </div>
+            <div class="exp-panel" id="exp-panel-docs" hidden>
+              <div class="exp-panel-header">
+                <div>
+                  <h4>Design Review Library</h4>
+                  <p>Architecture, feasibility and review notes from <code>docs/</code>. Read-only.</p>
+                </div>
+                <div class="exp-panel-actions">
+                  <button type="button" class="tiny ghost" id="btn-docs-refresh" title="Reload the document list">↻ Refresh</button>
+                </div>
+              </div>
+              <div class="docs-viewer" id="docs-viewer">
+                <nav class="docs-list" id="docs-list" aria-label="Documents">
+                  <p class="docs-empty">Loading documents…</p>
+                </nav>
+                <article class="docs-article" id="docs-article">
+                  <div class="docs-article-head">
+                    <h3 id="docs-article-title">No document selected</h3>
+                    <div class="docs-article-meta">
+                      <span id="docs-article-meta"></span>
+                      <button type="button" class="tiny ghost" id="btn-docs-copy" hidden>Copy markdown</button>
+                    </div>
+                  </div>
+                  <div class="docs-article-body" id="docs-article-body">
+                    <p class="docs-empty">Pick a document on the left to read it here.</p>
+                  </div>
+                </article>
               </div>
             </div>
             <div class="exp-panel" id="exp-panel-guide" hidden>

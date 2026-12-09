@@ -510,6 +510,7 @@ web/                 canvas UI and demo agent tabs
   shared/simulator.js deterministic demo agents
   app.js             graph editor, runtime host, adapters
 server/hub.mjs       zero-dependency HTTP/SSE/WebSocket hub
+server/docs.mjs      read-only docs/ index for the in-app Review Docs viewer
 server/threads.mjs   in-memory thread/session state
 server/agy.mjs       agy/stdio NDJSON CLI adapter
 server/worktrees.mjs isolated git worktrees under .melon/worktrees
