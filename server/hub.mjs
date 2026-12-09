@@ -1370,6 +1370,7 @@ async function handleApi(req, res, url) {
     url.pathname === "/api/plan" ||
     url.pathname === "/api/kev/rerank" ||
     url.pathname === "/api/threads" ||
+    url.pathname === "/api/blackboard" ||
     url.pathname === "/api/messages" ||
     url.pathname === "/api/agents/persistent" ||
     url.pathname === "/api/agents/match-tab" ||
@@ -1715,7 +1716,12 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/blackboard" && req.method === "POST") {
-    const body = await parseJson(req);
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
     if (!body || typeof body !== "object") {
       return json(res, 400, { ok: false, error: "invalid json payload" });
     }
