@@ -7,23 +7,31 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  probe:
+  format:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Apply formatter and print what it changed
+      - name: Apply formatter
         run: |
-          npx biome format --write . || true
-          echo "=== PATCH (no context) ==="
-          git --no-pager diff --no-color -U0 || true
-          echo "=== STAT ==="
+          npx biome format --write .
           git --no-pager diff --no-color --stat || true
+      - name: Push the formatted tree
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git rm --quiet .github/workflows/format-probe.yml
+          git switch --create ci-format
+          git add -A
+          git commit --message "style: apply Biome formatting"
+          git push --force origin ci-format
