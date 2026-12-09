@@ -774,13 +774,23 @@ async function handleDoctor(opts) {
     console.log(
       `  [${tabs.length ? "✔" : "·"}] Browser extension:       ${tabs.length ? `${tabs.length} bridged tab${tabs.length === 1 ? "" : "s"}` : "optional; pair the extension to use signed-in tabs"}`,
     );
-    console.log(`  [${health.acp ? "✔" : "·"}] ACP agent:               ${health.acp ? "configured" : "optional; set ACP_CMD"}`);
-    console.log(`  [${health.agy ? "✔" : "·"}] agy stdio agent:         ${health.agy ? "configured" : "optional; set AGY_CMD"}`);
-    console.log(`  [${health.llm ? "✔" : "·"}] OpenAI-compatible model: ${health.llm ? "configured" : "optional; set LLM_URL and LLM_MODEL"}`);
+    console.log(
+      `  [${health.acp ? "✔" : "·"}] ACP agent:               ${health.acp ? "configured" : "optional; set ACP_CMD"}`,
+    );
+    console.log(
+      `  [${health.agy ? "✔" : "·"}] agy stdio agent:         ${health.agy ? "configured" : "optional; set AGY_CMD"}`,
+    );
+    console.log(
+      `  [${health.llm ? "✔" : "·"}] OpenAI-compatible model: ${health.llm ? "configured" : "optional; set LLM_URL and LLM_MODEL"}`,
+    );
     if (health.opencodeUrl) {
-      console.log(`  [i] OpenCode endpoint:       ${health.opencodeUrl} (availability checked when a run starts)`);
+      console.log(
+        `  [i] OpenCode endpoint:       ${health.opencodeUrl} (availability checked when a run starts)`,
+      );
     }
-    console.log(`  [i] Tool approvals:          ${health.pendingToolRequests || 0} request(s) waiting for a human`);
+    console.log(
+      `  [i] Tool approvals:          ${health.pendingToolRequests || 0} request(s) waiting for a human`,
+    );
     console.log(`  [i] Worktree root:           ${health.worktreeRoot || "not configured"}`);
     if (health.telemetryErrors > 0) {
       console.log(
@@ -791,7 +801,9 @@ async function handleDoctor(opts) {
 
   console.log("");
   if (issues === 0) {
-    console.log(`  🎉 Hub reachable. The CLI works without the desktop app; connect an agent only when needed.\n`);
+    console.log(
+      `  🎉 Hub reachable. The CLI works without the desktop app; connect an agent only when needed.\n`,
+    );
   } else {
     console.log(
       `  ⚠️  ${issues} item${issues > 1 ? "s" : ""} need attention. Follow the tips above to get 100% operational.\n`,

@@ -11,7 +11,9 @@ const MAX_DOC_BYTES = 512 * 1024;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.md$/;
 
 function titleOf(text, fallback) {
-  for (const line of String(text || "").split("\n").slice(0, 40)) {
+  for (const line of String(text || "")
+    .split("\n")
+    .slice(0, 40)) {
     const match = line.match(/^#\s+(.+?)\s*$/);
     if (match) return match[1].slice(0, 160);
   }

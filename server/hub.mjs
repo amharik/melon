@@ -94,7 +94,9 @@ const messageStore = createMessageStore({ dbPath: MESSAGES_DB });
 const agy = createAgyRunner({ cmd: AGY_CMD, args: AGY_ARGS, inputFormat: AGY_INPUT_FORMAT });
 const acp = createAcpClient({ command: ACP_CMD, args: ACP_ARGS });
 const worktrees = createWorktreeManager({ root: WORKTREE_ROOT, repo: ROOT });
-const DOCS_DIR = process.env.MELON_DOCS_DIR ? path.resolve(process.env.MELON_DOCS_DIR) : path.join(ROOT, "docs");
+const DOCS_DIR = process.env.MELON_DOCS_DIR
+  ? path.resolve(process.env.MELON_DOCS_DIR)
+  : path.join(ROOT, "docs");
 const docs = createDocIndex({ root: DOCS_DIR });
 const cowork = createCoworkHarness({
   worktrees,
@@ -1296,7 +1298,8 @@ function adapterPackRecord() {
 function originAllowed(origin) {
   if (!origin) return false;
   if (origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://")) return true;
-  if (["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].includes(origin)) return true;
+  if (["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"].includes(origin))
+    return true;
   try {
     const url = new URL(origin);
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
@@ -1623,7 +1626,8 @@ async function handleApi(req, res, url) {
     const artifact = await cowork.readArtifact(taskId, name);
     if (!artifact) return json(res, 404, { ok: false, error: "artifact not found" });
     res.writeHead(200, {
-      "content-type": name === "summary.json" ? "application/json; charset=utf-8" : "text/plain; charset=utf-8",
+      "content-type":
+        name === "summary.json" ? "application/json; charset=utf-8" : "text/plain; charset=utf-8",
       "content-disposition": `attachment; filename=\"${name}\"`,
       "content-length": artifact.size,
       "cache-control": "no-store",

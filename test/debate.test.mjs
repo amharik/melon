@@ -7,11 +7,7 @@ import {
   synthesizeDebateConsensus,
   formatAcpMessageChunk,
 } from "../web/shared/debate.js";
-import {
-  getChannelBlackboard,
-  updateChannelBlackboard,
-  readBlackboard,
-} from "../server/blackboard.mjs";
+import { getChannelBlackboard, updateChannelBlackboard, readBlackboard } from "../server/blackboard.mjs";
 import { createVirtualAcpSession } from "../server/acp.mjs";
 
 test("parseDebateMentions extracts unique lowercase handles", () => {
@@ -73,7 +69,11 @@ test("synthesizeDebateConsensus aggregates rounds and debaters into markdown ver
     topic: "Distributed Lock Mechanism",
     turns: [
       { speaker: "ChatGPT", role: "proposer", content: "Use Redis redlock algorithm." },
-      { speaker: "Claude", role: "critic", content: "Consider network partition clock drift; use Postgres advisory locks." },
+      {
+        speaker: "Claude",
+        role: "critic",
+        content: "Consider network partition clock drift; use Postgres advisory locks.",
+      },
       { speaker: "Agy", role: "implementer", content: "Implemented lock guard with tests." },
     ],
     artifacts: [{ filename: "lock.rs", language: "rust", content: "fn acquire() {}" }],

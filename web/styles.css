@@ -1117,7 +1117,9 @@ details.drawer .drawer-content {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+  transition:
+    width 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s ease;
   overflow-x: hidden;
   position: relative;
 }
@@ -4868,7 +4870,9 @@ details.drawer .drawer-content {
   color: var(--text-muted);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms ease, background 120ms ease;
+  transition:
+    opacity 120ms ease,
+    background 120ms ease;
   z-index: 5;
 }
 

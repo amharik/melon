@@ -20,7 +20,5 @@
     "server/embeddings.mjs",
     "server/audit.mjs"
   ],
-  "exclude": [
-    "node_modules"
-  ]
+  "exclude": ["node_modules"]
 }

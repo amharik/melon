@@ -145,7 +145,10 @@ test("MCP agent discovery reports configured agent protocols", async () => {
     params: { name: "melon_list_agents", arguments: {} },
   });
   const result = JSON.parse(response.result.content[0].text);
-  assert.deepEqual(result.agents.map((agent) => agent.type), ["extension", "acp", "opencode", "llm"]);
+  assert.deepEqual(
+    result.agents.map((agent) => agent.type),
+    ["extension", "acp", "opencode", "llm"],
+  );
   assert.equal(result.agents[2].endpoint, "http://127.0.0.1:4096");
   assert.deepEqual(result.protocols, {
     browserExtension: true,

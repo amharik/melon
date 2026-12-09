@@ -98,10 +98,7 @@ async function checkWebAgentAuth(serviceId) {
         renderSlackNav();
         const contacts = getSlackContacts();
         const contact = contacts.find(
-          (c) =>
-            c.id === serviceId ||
-            c.category === serviceId ||
-            c.adapter === serviceId,
+          (c) => c.id === serviceId || c.category === serviceId || c.adapter === serviceId,
         );
         if (contact && !$("#slack-profile-pane")?.hidden) {
           renderSlackProfilePane(contact);
@@ -1832,9 +1829,7 @@ function renderSlackNav() {
     li.dataset.type = "dm";
     li.dataset.id = contact.id;
 
-    const isWeb =
-      contact.type === "web" ||
-      Boolean(WEB_AGENT_DEFAULTS[contact.category || contact.adapter]);
+    const isWeb = contact.type === "web" || Boolean(WEB_AGENT_DEFAULTS[contact.category || contact.adapter]);
     const webId = contact.category || contact.adapter || contact.id;
     const isAuthed = isWeb ? agentAuthStates.get(webId) : null;
     const authClass = isAuthed === true ? "authed" : isAuthed === false ? "unauthed" : "";
@@ -1928,8 +1923,7 @@ function renderSlackHeader() {
   const contact = currentChatTarget.contact;
   const isWebAgent =
     currentChatTarget.type === "dm" &&
-    (contact?.type === "web" ||
-      Boolean(WEB_AGENT_DEFAULTS[contact?.category || contact?.adapter]));
+    (contact?.type === "web" || Boolean(WEB_AGENT_DEFAULTS[contact?.category || contact?.adapter]));
 
   if (badgeEl) {
     if (currentChatTarget.type === "channel") {
@@ -1962,9 +1956,7 @@ function renderSlackHeader() {
 
       btnAuth.hidden = false;
       btnAuth.className = `ghost tiny btn-chat-authorize ${isAuthed ? "authed" : "needs-auth"}`;
-      btnAuth.innerHTML = isAuthed
-        ? `✓ Authenticated`
-        : `🔑 Sign In`;
+      btnAuth.innerHTML = isAuthed ? `✓ Authenticated` : `🔑 Sign In`;
       btnAuth.title = isAuthed
         ? `${contact?.name || defaults.name} session is authenticated and active`
         : `Click to sign in to ${contact?.name || defaults.name}`;
@@ -2530,7 +2522,7 @@ function renderSlackMessages() {
             <strong style="color:var(--text-main); font-size:13px; display:block;">🔑 Authentication Required</strong>
             <span style="font-size:11.5px; color:var(--text-muted);">Sign in once to authorize @${esc(msg.author || "agent")}. Session persists permanently across restarts.</span>
           </div>
-          <button type="button" class="primary btn-open-auth-window" data-service="${esc(msg.agentService || 'chatgpt')}" style="padding:6px 12px; font-size:12px; white-space:nowrap;">Open Sign-In Window</button>
+          <button type="button" class="primary btn-open-auth-window" data-service="${esc(msg.agentService || "chatgpt")}" style="padding:6px 12px; font-size:12px; white-space:nowrap;">Open Sign-In Window</button>
         </div>
       `;
     }
@@ -2807,8 +2799,7 @@ if (typeof window !== "undefined") {
       if (currentChatTarget && currentChatTarget.type === "dm") {
         const contact = currentChatTarget.contact;
         const isWeb =
-          contact?.type === "web" ||
-          Boolean(WEB_AGENT_DEFAULTS[contact?.category || contact?.adapter]);
+          contact?.type === "web" || Boolean(WEB_AGENT_DEFAULTS[contact?.category || contact?.adapter]);
         if (isWeb) {
           const agentId = contact?.category || contact?.adapter || contact?.id || "chatgpt";
           const bounds = getContentBounds();
@@ -3040,10 +3031,11 @@ function renderSlackProfilePane(agent) {
     </div>
     ${
       agent.type === "web" || WEB_AGENT_DEFAULTS[agent.category || agent.adapter] || agent.url
-        ? (() => {
-            const agentId = agent.category || agent.adapter || "chatgpt";
-            const isAuthed = agentAuthStates.get(agentId);
-            return `
+        ? (
+            () => {
+              const agentId = agent.category || agent.adapter || "chatgpt";
+              const isAuthed = agentAuthStates.get(agentId);
+              return `
     <div class="profile-field-group profile-auth-card ${isAuthed ? "is-authed" : "needs-auth"}" style="background:rgba(99, 102, 241, 0.08); padding:10px; border-radius:6px; border:1px solid ${isAuthed ? "rgba(16, 185, 129, 0.4)" : "rgba(245, 158, 11, 0.4)"}; margin-bottom:8px;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <span class="profile-field-label" style="color:var(--text-main); font-weight:600;">Session Authentication</span>
@@ -3056,7 +3048,8 @@ function renderSlackProfilePane(agent) {
         ${isAuthed ? "⚙️ Manage Web Session" : "🔑 Open Sign-In Window"}
       </button>
     </div>`;
-          })()
+            }
+          )()
         : ""
     }
     <div class="profile-urls-section">
@@ -3254,7 +3247,9 @@ async function renderChannelBlackboardPane(channelId) {
       <div class="blackboard-roster-list">
         ${
           (board.participants || []).length > 0
-            ? (board.participants || []).map((p) => `<span class="blackboard-roster-chip">${esc(p)}</span>`).join("")
+            ? (board.participants || [])
+                .map((p) => `<span class="blackboard-roster-chip">${esc(p)}</span>`)
+                .join("")
             : `<span style="font-size:12px; color:var(--text-muted);">No roster selected yet.</span>`
         }
       </div>
@@ -3352,7 +3347,9 @@ function hubTargetForAgent(agentTarget = {}) {
   if (["agy", "opencode", "llm", "acp"].includes(agentTarget.type)) {
     return { type: agentTarget.type };
   }
-  throw new Error("This agent has no hub-compatible adapter. Bind a browser tab or configure an ACP, agy, OpenCode, or LLM agent.");
+  throw new Error(
+    "This agent has no hub-compatible adapter. Bind a browser tab or configure an ACP, agy, OpenCode, or LLM agent.",
+  );
 }
 
 function isHubProtocolAgent(agentTarget = {}) {
@@ -3579,9 +3576,7 @@ async function startChannelAutonomousDebate({
   if (debaterContacts.length < 2) {
     for (const defId of ["chatgpt", "claude", "agy", "opencode"]) {
       if (!debaterContacts.some((c) => c.id === defId || c.adapter === defId)) {
-        const found = contacts.find(
-          (c) => c.id === defId || c.category === defId || c.adapter === defId,
-        );
+        const found = contacts.find((c) => c.id === defId || c.category === defId || c.adapter === defId);
         if (found) debaterContacts.push(found);
       }
     }
@@ -3854,10 +3849,14 @@ async function runCoworkChatTask({ prompt, attachments, agentMsg, targetSnapshot
     const response = await fetch("/api/cowork", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ prompt, attachments: attachments.map(({ name, content }) => ({ name, content })) }),
+      body: JSON.stringify({
+        prompt,
+        attachments: attachments.map(({ name, content }) => ({ name, content })),
+      }),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.task) throw new Error(result.error || `Task could not start (${response.status}).`);
+    if (!response.ok || !result.task)
+      throw new Error(result.error || `Task could not start (${response.status}).`);
     taskId = result.task.id;
     activeCoworkTaskId = taskId;
     if (cancelButton) cancelButton.hidden = false;
@@ -3872,13 +3871,18 @@ async function runCoworkChatTask({ prompt, attachments, agentMsg, targetSnapshot
       await new Promise((resolve) => setTimeout(resolve, 900));
       const statusResponse = await fetch(`/api/cowork/${encodeURIComponent(taskId)}`);
       const statusResult = await statusResponse.json().catch(() => ({}));
-      if (!statusResponse.ok || !statusResult.task) throw new Error(statusResult.error || "Could not read task progress.");
+      if (!statusResponse.ok || !statusResult.task)
+        throw new Error(statusResult.error || "Could not read task progress.");
       task = statusResult.task;
     }
 
     if (task.status !== "done") throw new Error(task.error || `Coding task ${task.status}.`);
-    const fileList = task.changedFiles?.length ? task.changedFiles.map((file) => `- \`${file}\``).join("\n") : "- No files changed";
-    const artifacts = (task.artifacts || []).map((artifact) => `- [${artifact.name}](${artifact.url})`).join("\n");
+    const fileList = task.changedFiles?.length
+      ? task.changedFiles.map((file) => `- \`${file}\``).join("\n")
+      : "- No files changed";
+    const artifacts = (task.artifacts || [])
+      .map((artifact) => `- [${artifact.name}](${artifact.url})`)
+      .join("\n");
     agentMsg.text = `**${task.summary || "Coding task completed."}**\n\nWorkspace: \`${task.workspace?.name || taskId}\`\n\n### Changed files\n${fileList}\n\n### Reviewer\n${task.review || "No reviewer report was returned."}\n\n### Outputs\n${artifacts || "No downloadable artifacts."}`;
   } catch (error) {
     agentMsg.text = `**Coding task stopped:** ${error.message}`;
@@ -3896,7 +3900,9 @@ async function runCoworkChatTask({ prompt, attachments, agentMsg, targetSnapshot
 async function cancelActiveCoworkTask() {
   if (!activeCoworkTaskId) return;
   try {
-    const response = await fetch(`/api/cowork/${encodeURIComponent(activeCoworkTaskId)}/cancel`, { method: "POST" });
+    const response = await fetch(`/api/cowork/${encodeURIComponent(activeCoworkTaskId)}/cancel`, {
+      method: "POST",
+    });
     if (response.ok) toast("Cancellation requested for the coding task.");
     else toast("The coding task is no longer active.", true);
   } catch (error) {
@@ -3925,7 +3931,10 @@ async function sendSlackMessage({ codingTask = false } = {}) {
   const targetKey = `${targetSnapshot.type}_${targetSnapshot.id}`;
   if (!chatMessages.has(targetKey)) chatMessages.set(targetKey, []);
   const list = chatMessages.get(targetKey);
-  const attachmentMeta = attachments.map(({ name, content }) => ({ name, size: new TextEncoder().encode(content).length }));
+  const attachmentMeta = attachments.map(({ name, content }) => ({
+    name,
+    size: new TextEncoder().encode(content).length,
+  }));
   const visibleText = `${prompt}${attachmentMeta.length ? `\n\n📎 Attached files: ${attachmentMeta.map((file) => file.name).join(", ")}` : ""}`;
   const userMsg = {
     id: `msg_${Date.now()}_u`,
@@ -4199,7 +4208,10 @@ async function sendSlackMessage({ codingTask = false } = {}) {
           clearInterval(pollInterval);
           if (runner) {
             if (lastText) runner.onDone(lastText);
-            else runner.onError(`Response timeout: no response received from ${agentTarget.name}. Click "🔑 Sign In" to verify your session.`);
+            else
+              runner.onError(
+                `Response timeout: no response received from ${agentTarget.name}. Click "🔑 Sign In" to verify your session.`,
+              );
           }
         }
       }, 500);
@@ -4549,7 +4561,11 @@ function setupSlackChat() {
   $("#slack-messages-feed")?.addEventListener("click", async (event) => {
     const link = event.target.closest("a.slack-chat-link");
     const href = link?.getAttribute("href") || "";
-    if (!href.startsWith("/api/cowork/") || !/\/artifacts\/(?:patch\.diff|review\.md|summary\.json)$/.test(href)) return;
+    if (
+      !href.startsWith("/api/cowork/") ||
+      !/\/artifacts\/(?:patch\.diff|review\.md|summary\.json)$/.test(href)
+    )
+      return;
     event.preventDefault();
     try {
       const response = await fetch(href);
@@ -5006,7 +5022,10 @@ function setupAddContactModal() {
 
     if (!name) return;
     if (type === "tab" && (!tabId || tabSelect?.disabled)) {
-      toast("No supported browser tabs are connected. Connect the extension or choose another agent type.", true);
+      toast(
+        "No supported browser tabs are connected. Connect the extension or choose another agent type.",
+        true,
+      );
       return;
     }
     const cleanHandle = name.toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -8424,7 +8443,9 @@ function setupOnboarding() {
       const data = await res.json();
       if (!res.ok || !data.ok || !data.token) throw new Error(data.error || `Hub returned ${res.status}`);
       await navigator.clipboard.writeText(data.token);
-      toast("Pairing token copied. Paste it in the Melon extension options and grant the requested tab access.");
+      toast(
+        "Pairing token copied. Paste it in the Melon extension options and grant the requested tab access.",
+      );
     } catch (error) {
       toast(`Could not copy the extension token: ${error.message}`, true);
     }

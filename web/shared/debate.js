@@ -27,7 +27,13 @@ export function isDebateTrigger(rawText) {
   return mentions.length >= 2;
 }
 
-export function buildDebateTurnPrompt({ topic, role, roundNumber, previousOutput = "", initialProposal = "" }) {
+export function buildDebateTurnPrompt({
+  topic,
+  role,
+  roundNumber,
+  previousOutput = "",
+  initialProposal = "",
+}) {
   const cleanTopic = topic || "System Architecture & Implementation";
   if (role === "proposer") {
     return `[Autonomous Multi-Agent Debate]\nGoal: ${cleanTopic}\nRole: Lead Architect / Proposer (Round 1)\n\nTask: Propose a concrete technical solution, architecture, or design. Detail key components, trade-offs, and implementation specifications.`;
@@ -49,16 +55,20 @@ export function synthesizeDebateConsensus({ topic, turns = [], artifacts = [] })
     .map((turn) => {
       const speaker = turn.speaker || turn.handle || "Agent";
       const role = turn.role ? ` · ${turn.role}` : "";
-      const content = String(turn.content || "").trim().slice(0, 1800);
+      const content = String(turn.content || "")
+        .trim()
+        .slice(0, 1800);
       return content ? `#### ${speaker}${role}\n\n${content}` : "";
     })
     .filter(Boolean);
 
-  return `### Co-work review: ${cleanTopic}\n\n` +
+  return (
+    `### Co-work review: ${cleanTopic}\n\n` +
     `**Contributors:** ${debaters.length ? debaters.join(", ") : "None"}. **Completed turns:** ${turns.length}.\n\n` +
     `${contributions.length ? contributions.join("\n\n") : "No agent contributions were captured."}\n\n` +
     `**Captured artifacts:** ${artifactCount} concrete artifact(s) in the Channel Blackboard.\n\n` +
-    `*This is a consolidated record of agent contributions, not an automatic verification or proof of consensus. Review disagreements and artifacts before applying changes.*`;
+    `*This is a consolidated record of agent contributions, not an automatic verification or proof of consensus. Review disagreements and artifacts before applying changes.*`
+  );
 }
 
 export function formatAcpMessageChunk(text, runId = "") {

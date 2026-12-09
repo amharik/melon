@@ -45,8 +45,7 @@ export const WEB_AGENT_DEFAULTS = {
 export function isTauri() {
   if (typeof window === "undefined") return false;
   return Boolean(
-    window.__TAURI_INTERNALS__ ||
-      (window.__TAURI__ && typeof window.__TAURI__.core?.invoke === "function"),
+    window.__TAURI_INTERNALS__ || (window.__TAURI__ && typeof window.__TAURI__.core?.invoke === "function"),
   );
 }
 
@@ -66,9 +65,7 @@ export function apiUrl(path) {
 export async function tauriInvoke(cmd, args = {}) {
   if (!isTauri()) return null;
   const invokeFn =
-    window.__TAURI__?.core?.invoke ||
-    window.__TAURI__?.invoke ||
-    window.__TAURI_INTERNALS__?.invoke;
+    window.__TAURI__?.core?.invoke || window.__TAURI__?.invoke || window.__TAURI_INTERNALS__?.invoke;
   if (typeof invokeFn === "function") {
     return await invokeFn(cmd, args);
   }
@@ -170,8 +167,7 @@ export function getContentBounds(element = null) {
   const el =
     element ||
     (typeof document.querySelector === "function"
-      ? document.querySelector("#slack-messages-feed") ||
-        document.querySelector(".slack-main")
+      ? document.querySelector("#slack-messages-feed") || document.querySelector(".slack-main")
       : null);
   if (!el || typeof el.getBoundingClientRect !== "function") {
     const sX = typeof window.screenX === "number" ? window.screenX : 0;

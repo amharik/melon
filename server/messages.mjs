@@ -410,7 +410,10 @@ export function createMessageStore({
     const text = String(msg.text || "");
     const attachments = (Array.isArray(msg.attachments) ? msg.attachments : [])
       .slice(0, 10)
-      .map((item) => ({ name: String(item?.name || "").slice(0, 180), size: Math.max(0, Number(item?.size) || 0) }))
+      .map((item) => ({
+        name: String(item?.name || "").slice(0, 180),
+        size: Math.max(0, Number(item?.size) || 0),
+      }))
       .filter((item) => item.name);
     const attachmentJson = attachments.length ? JSON.stringify(attachments) : null;
     const isUser = msg.isUser ? 1 : 0;

@@ -24,7 +24,8 @@ export const MCP_TOOLS = [
   },
   {
     name: "melon_list_agents",
-    description: "Discover configured browser, ACP, agy, OpenCode, and OpenAI-compatible agents and their connection protocols.",
+    description:
+      "Discover configured browser, ACP, agy, OpenCode, and OpenAI-compatible agents and their connection protocols.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -111,10 +112,7 @@ export function createMcpServer({
       if (name === "melon_health") return toolResult(await hubRequest("/api/health"));
       if (name === "melon_list_tabs") return toolResult(await hubRequest("/api/tabs"));
       if (name === "melon_list_agents") {
-        const [health, tabData] = await Promise.all([
-          hubRequest("/api/health"),
-          hubRequest("/api/tabs"),
-        ]);
+        const [health, tabData] = await Promise.all([hubRequest("/api/health"), hubRequest("/api/tabs")]);
         const agents = (tabData.tabs || []).map((tab) => ({
           id: `tab:${tab.id}`,
           name: tab.title || `${tab.adapter || "Browser"} tab`,
@@ -126,10 +124,22 @@ export function createMcpServer({
           health: tab.health || null,
         }));
         if (health.acp) {
-          agents.push({ id: "acp", name: "ACP local agent", protocol: "acp", type: "acp", status: "configured" });
+          agents.push({
+            id: "acp",
+            name: "ACP local agent",
+            protocol: "acp",
+            type: "acp",
+            status: "configured",
+          });
         }
         if (health.agy) {
-          agents.push({ id: "agy", name: "Agy stdio agent", protocol: "stdio", type: "agy", status: "configured" });
+          agents.push({
+            id: "agy",
+            name: "Agy stdio agent",
+            protocol: "stdio",
+            type: "agy",
+            status: "configured",
+          });
         }
         if (health.opencodeUrl) {
           agents.push({

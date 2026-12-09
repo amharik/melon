@@ -177,7 +177,7 @@ test("Prompt injection script and response extraction script generate expected c
   assert.ok(extractCode.includes("model-response"));
   assert.ok(extractCode.includes("font-claude-message"));
   assert.ok(extractCode.includes("baselineCount"));
-  assert.ok(extractCode.includes("status: \"waiting\""));
+  assert.ok(extractCode.includes('status: "waiting"'));
   assert.ok(extractCode.includes("__melon_msg__:"));
 });
 

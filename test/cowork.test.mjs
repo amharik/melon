@@ -28,13 +28,32 @@ async function waitForTask(harness, id, predicate, timeout = 5000) {
 
 test("co-work input validation rejects traversal, binary and oversized inputs", () => {
   assert.throws(() => validateCoworkInput({ prompt: " " }), /prompt is required/);
-  assert.throws(() => validateCoworkInput({ prompt: "task", attachments: [{ name: "../secret", content: "x" }] }), /safe relative|traversal/);
-  assert.throws(() => validateCoworkInput({ prompt: "task", attachments: [{ name: "bad.txt", content: "\u0000" }] }), /not a text file/);
-  assert.throws(() => validateCoworkInput({ prompt: "task", attachments: [{ name: "large.txt", content: "x".repeat(256 * 1024 + 1) }] }), /256 KiB/);
-  assert.deepEqual(validateCoworkInput({ prompt: "  fix it  ", attachments: [{ name: "notes/spec.md", content: "requirements" }] }), {
-    prompt: "fix it",
-    attachments: [{ name: "notes/spec.md", content: "requirements", bytes: 12 }],
-  });
+  assert.throws(
+    () => validateCoworkInput({ prompt: "task", attachments: [{ name: "../secret", content: "x" }] }),
+    /safe relative|traversal/,
+  );
+  assert.throws(
+    () => validateCoworkInput({ prompt: "task", attachments: [{ name: "bad.txt", content: "\u0000" }] }),
+    /not a text file/,
+  );
+  assert.throws(
+    () =>
+      validateCoworkInput({
+        prompt: "task",
+        attachments: [{ name: "large.txt", content: "x".repeat(256 * 1024 + 1) }],
+      }),
+    /256 KiB/,
+  );
+  assert.deepEqual(
+    validateCoworkInput({
+      prompt: "  fix it  ",
+      attachments: [{ name: "notes/spec.md", content: "requirements" }],
+    }),
+    {
+      prompt: "fix it",
+      attachments: [{ name: "notes/spec.md", content: "requirements", bytes: 12 }],
+    },
+  );
 });
 
 test("co-work creates a task worktree, stages inputs, reviews changes and exports artifacts", async (t) => {
@@ -70,7 +89,11 @@ test("co-work creates a task worktree, stages inputs, reviews changes and export
     attachments: [{ name: "spec/requirements.md", content: "Use an exported boolean." }],
   });
   assert.equal(started.status, "queued");
-  const done = await waitForTask(harness, started.id, (task) => task && ["done", "error", "cancelled"].includes(task.status));
+  const done = await waitForTask(
+    harness,
+    started.id,
+    (task) => task && ["done", "error", "cancelled"].includes(task.status),
+  );
 
   assert.equal(done.status, "done");
   assert.equal(done.workspace.name, "task-0123456789abcdef");
@@ -81,7 +104,10 @@ test("co-work creates a task worktree, stages inputs, reviews changes and export
   assert.match(calls[0].prompt, /\.melon\/cowork-inputs/);
   assert.match(calls[1].prompt, /Do not edit files/);
   assert.equal(
-    await fs.readFile(path.join(calls[0].cwd, ".melon", "cowork-inputs", started.id, "spec", "requirements.md"), "utf8"),
+    await fs.readFile(
+      path.join(calls[0].cwd, ".melon", "cowork-inputs", started.id, "spec", "requirements.md"),
+      "utf8",
+    ),
     "Use an exported boolean.",
   );
   assert.ok(events.some((event) => event.type === "cowork.progress" && event.task.phase === "implement"));
@@ -112,9 +138,13 @@ test("co-work cancellation aborts the active agent and records a terminal cancel
     run({ signal }) {
       return new Promise((_, reject) => {
         entered();
-        signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })), {
-          once: true,
-        });
+        signal.addEventListener(
+          "abort",
+          () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          {
+            once: true,
+          },
+        );
       });
     },
   };
