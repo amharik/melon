@@ -99,8 +99,13 @@ contains no vendor step either.
 So from a fresh clone `npm test` fails, and loading the unpacked extension has a
 missing content script. Page-context retrieval (`extension/content.js:333-350`)
 is dead without it, and `Retrieval` is one of the documented differentiators.
-Fix: add Readability to the vendor step (from `@mozilla/readability`) and make it
-a `devDependency` like `marked`/`dompurify` already are, so `npm ci` reproduces it.
+Fix (applied): `extension/vendor/readability.js` is now committed — the published
+`@mozilla/readability` 0.6.0 build (Apache-2.0), unmodified. `.gitignore` ignores
+`extension/vendor/*` and re-includes that one file, so a clean clone has the
+script without a separate vendor step while the multi-megabyte AI runtime stays
+out of git. It could also be reproduced from the package as a `devDependency`,
+the way `marked`/`dompurify` already are; committing the single file keeps
+`npm ci` sufficient.
 
 ## 3. Structural findings
 
@@ -390,7 +395,7 @@ review like this one:
 | --- | --- | --- |
 | 1 | Bump `dompurify` to 3.5.1 + re-vendor; fix the macOS runner label | Restores the only automated gate; ~10 minutes |
 | 2 | Fix `POST /api/blackboard` (`readBody`, add to `needsJson`, test over HTTP, surface failure in `saveChannelBlackboard`) | A shipped feature currently stores nothing |
-| 3 | Vendor Readability from `@mozilla/readability` as a devDependency; verify a clean clone runs `npm test` and loads the extension | Page-context retrieval is dead from a fresh checkout |
+| 3 | Vendor Readability from `@mozilla/readability` (done: committed at `extension/vendor/readability.js`); verify a clean clone runs `npm test` and loads the extension | Page-context retrieval is dead from a fresh checkout |
 | 4 | One run-termination function with explicit reasons; derive audit/task/thread from it | Fixes cancelled-as-error in audit and task resume |
 | 5 | Tag `last`/context with the producing job; make staleness visible or drop it | Silent wrong-input bug in the product's main graph shape |
 | 6 | Extract adapters into a registry, routes into a table | Removes the §2.2 bug class and the resume/dispatch asymmetry |
