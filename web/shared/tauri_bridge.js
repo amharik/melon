@@ -414,7 +414,7 @@ export function buildPromptInjectionScript(prompt, runId, serviceId = "chatgpt")
       const sendCandidates = [...new Set(sendSelectors.flatMap((sel) => {
         try { return [...sendScope.querySelectorAll(sel)]; } catch(e) { return []; }
       }))].filter((el) => !el.disabled && el.getAttribute("aria-disabled") !== "true" && isVisible(el));
-      const btn = sendCandidates.find((el) => !/stop|cancel/i.test(`${el.getAttribute("aria-label") || ""} ${el.title || ""}`)) || null;
+      const btn = sendCandidates.find((el) => !/stop|cancel/i.test(\`\${el.getAttribute("aria-label") || ""} \${el.title || ""}\`)) || null;
 
       if (btn) {
         btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
